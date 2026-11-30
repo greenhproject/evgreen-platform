@@ -45,6 +45,7 @@ import {
 import { buildProspectoGridUpgradeNote } from "./prospecto-grid-upgrade-note";
 import { getRevenueDistributionForSpaceType } from "../../shared/space-investment-scoring-policy";
 import { buildAllySolarProgram } from "../../shared/ally-solar-program";
+import { safeSpacePersistenceError } from "../../shared/space-save-errors";
 import {
   resolveSpaceCommercialDistribution, validateSpaceDistributionPatch,
   spaceDistributionColumns,
@@ -253,13 +254,14 @@ function toSqlTimestamp(date = new Date()) {
   return date.toISOString().slice(0, 19).replace("T", " ");
 }
 
-/** Limita el ROI para que nunca desborde el campo DECIMAL(7,2) en base de datos (-99999.99 a 99999.99) */
-function sanitizeProjectionRoi(roiAnnualPercent: number | undefined | null): string | null {
+/** El snapshot conserva el ROI calculado; no inventar un ROI truncado para una columna menor. */
+function sanitizeProjectionRoi(roiAnnualPercent: number | undefined | null, precision: 5 | 7 = 7): string | null {
   if (roiAnnualPercent === undefined || roiAnnualPercent === null || !Number.isFinite(roiAnnualPercent) || roiAnnualPercent <= 0) {
     return null;
   }
-  const bounded = Math.min(roiAnnualPercent, 99999.99);
-  return bounded.toFixed(2);
+  const formatted = roiAnnualPercent.toFixed(2);
+  const maximum = precision === 5 ? 999.99 : 99999.99;
+  return Number(formatted) <= maximum ? formatted : null;
 }
 
 function sanitizeProjectionPayback(paybackMonths: number | undefined | null): number | null {
@@ -2178,6 +2180,7 @@ export const spacesRouter = router({
         }).optional(),
       }).refine(validateSpaceDistributionPatch, { message: distributionValidationMessage }))
       .mutation(async ({ input, ctx }) => {
+        try {
         const db = await getDatabase();
         const { id, requiresNewTransformer, proposedTransformerKva, electricalDistanceM, solarOfferPdf, ...updateFields } = input;
 
@@ -2190,6 +2193,9 @@ export const spacesRouter = router({
             crowdfundingProjectId: spaceSubmissions.crowdfundingProjectId,
             spaceType: spaceSubmissions.spaceType,
             estimatedInvestmentCop: spaceSubmissions.estimatedInvestmentCop,
+            minimumInvestmentCop: spaceSubmissions.minimumInvestmentCop,
+            estimatedRoiPercent: spaceSubmissions.estimatedRoiPercent,
+            estimatedPaybackMonths: spaceSubmissions.estimatedPaybackMonths,
             estimatedPowerKw: spaceSubmissions.estimatedPowerKw,
             estimatedChargerCount: spaceSubmissions.estimatedChargerCount,
             estimatedDailyVehicles: spaceSubmissions.estimatedDailyVehicles,
@@ -2231,12 +2237,26 @@ export const spacesRouter = router({
             cleanFields[key] = value;
           }
         }
-        const distributionChanged = input.allySharePercent !== undefined;
-        const nextDistribution = distributionChanged ? resolveSpaceCommercialDistribution({ ...previousSubmission, ...input }) : null;
+        const distributionProvided = input.allySharePercent !== undefined;
+        const [distributionProject] = previousSubmission.crowdfundingProjectId
+          ? await db.select().from(crowdfundingProjects).where(eq(crowdfundingProjects.id, previousSubmission.crowdfundingProjectId)).limit(1)
+          : [];
+        const previousDistribution = distributionProvided
+          ? resolveSpaceCommercialDistribution(previousSubmission, distributionProject) : null;
+        const nextDistribution = distributionProvided
+          ? resolveSpaceCommercialDistribution({ ...previousSubmission, ...input }, distributionProject)
+          : null;
+        const distributionChanged = nextDistribution !== null && previousDistribution !== null && (
+          nextDistribution.allySharePercent !== previousDistribution.allySharePercent ||
+          nextDistribution.investorSharePercent !== previousDistribution.investorSharePercent ||
+          nextDistribution.evgreenSharePercent !== previousDistribution.evgreenSharePercent
+        );
         if (nextDistribution) {
           Object.assign(cleanFields, spaceDistributionColumns(nextDistribution));
-          cleanFields.financialProjectionUpdatedAt = toSqlTimestamp();
-          cleanFields.financialProjectionUpdatedBy = ctx.user.id;
+          if (distributionChanged) {
+            cleanFields.financialProjectionUpdatedAt = toSqlTimestamp();
+            cleanFields.financialProjectionUpdatedBy = ctx.user.id;
+          }
         }
         if (cleanFields.electricalDistance === undefined && electricalDistanceM !== undefined) {
           cleanFields.electricalDistance = electricalDistanceM;
@@ -2336,15 +2356,12 @@ export const spacesRouter = router({
           "solarCoveragePercent",
           "solarEnergyCostPerKwh",
         ].some((field) => cleanFields[field] !== undefined && Number(cleanFields[field]) !== Number(previousSubmission[field as keyof typeof previousSubmission]));
-        const operatingProjectionInputChanged = ["operatingHoursStart", "operatingHoursEnd", "is24Hours"]
-          .some((field) => cleanFields[field] !== undefined && String(cleanFields[field]) !== String(previousSubmission[field as keyof typeof previousSubmission]));
+        const operatingProjectionInputChanged = ["operatingHoursStart", "operatingHoursEnd"]
+          .some((field) => cleanFields[field] !== undefined && String(cleanFields[field]) !== String(previousSubmission[field as keyof typeof previousSubmission]))
+          || (cleanFields.is24Hours !== undefined && Boolean(cleanFields.is24Hours) !== (Number(previousSubmission.is24Hours) === 1));
         const projectionInputChanged = numericProjectionInputChanged || operatingProjectionInputChanged || distributionChanged || (input.spaceType !== undefined && input.spaceType !== previousSubmission.spaceType);
-        if (
-          cleanFields.estimatedInvestmentCop !== undefined ||
-          cleanFields.minimumInvestmentCop !== undefined ||
-          cleanFields.estimatedRoiPercent !== undefined ||
-          cleanFields.estimatedPaybackMonths !== undefined
-        ) {
+        if (["estimatedInvestmentCop", "minimumInvestmentCop", "estimatedRoiPercent", "estimatedPaybackMonths"]
+          .some((field) => cleanFields[field] !== undefined && Number(cleanFields[field]) !== Number(previousSubmission[field as keyof typeof previousSubmission]))) {
           cleanFields.financialProjectionUpdatedAt = new Date().toISOString().slice(0, 19).replace("T", " ");
           cleanFields.financialProjectionUpdatedBy = ctx.user.id;
         }
@@ -2374,12 +2391,9 @@ export const spacesRouter = router({
         const solarConfigurationChanged = (cleanFields.hasSolarPanels !== undefined && previousHasSolarPanels !== nextHasSolarPanels)
           || (cleanFields.solarCoveragePercent !== undefined && Number(cleanFields.solarCoveragePercent) !== Number(previousSubmission.solarCoveragePercent ?? 0))
           || (cleanFields.solarEnergyCostPerKwh !== undefined && (previousSubmission.solarEnergyCostPerKwh === null || Number(cleanFields.solarEnergyCostPerKwh) !== Number(previousSubmission.solarEnergyCostPerKwh)));
-        // El cambio de acuerdo y sus escenarios se guardan juntos. Un error de
+        // Los cambios reales de proyección y sus escenarios se guardan juntos. Un error de
         // cálculo no puede dejar porcentajes nuevos con ROI/snapshot antiguos.
-        const [distributionProject] = nextDistribution && previousSubmission.crowdfundingProjectId
-          ? await db.select().from(crowdfundingProjects).where(eq(crowdfundingProjects.id, previousSubmission.crowdfundingProjectId)).limit(1)
-          : [];
-        const nextDistributionProjection = nextDistribution
+        const nextDistributionProjection = projectionInputChanged
           ? await buildSpaceCrowdfundingProjection({
             ...previousSubmission, ...cleanFields,
             investmentCop: Number(cleanFields.estimatedInvestmentCop ?? previousSubmission.estimatedInvestmentCop ?? 0),
@@ -2392,6 +2406,8 @@ export const spacesRouter = router({
         if (nextDistributionProjection) {
           cleanFields.estimatedRoiPercent = sanitizeProjectionRoi(nextDistributionProjection.selected.roiAnnualPercent);
           cleanFields.estimatedPaybackMonths = sanitizeProjectionPayback(nextDistributionProjection.selected.paybackMonths);
+          cleanFields.financialProjectionUpdatedAt = toSqlTimestamp();
+          cleanFields.financialProjectionUpdatedBy = ctx.user.id;
         }
         await db.transaction(async (tx: any) => {
           await tx.update(spaceSubmissions)
@@ -2402,7 +2418,7 @@ export const spacesRouter = router({
             await tx.update(crowdfundingProjects).set({
                 financialProjectionSnapshot: nextDistributionProjection.snapshot,
                 financialProjectionScenario: nextDistributionProjection.selectedScenario,
-                estimatedRoiPercent: sanitizeProjectionRoi(nextDistributionProjection.selected.roiAnnualPercent),
+                estimatedRoiPercent: sanitizeProjectionRoi(nextDistributionProjection.selected.roiAnnualPercent, 5),
                 estimatedPaybackMonths: sanitizeProjectionPayback(nextDistributionProjection.selected.paybackMonths),
                 financialProjectionUpdatedAt: toSqlTimestamp(),
                 financialProjectionUpdatedBy: ctx.user.id,
@@ -2447,60 +2463,6 @@ export const spacesRouter = router({
         }
 
         let updatedSubmission: any;
-        if (projectionInputChanged && !distributionChanged) {
-          const [submissionForProjection] = await db
-            .select()
-            .from(spaceSubmissions)
-            .where(eq(spaceSubmissions.id, id))
-            .limit(1);
-          const [currentProject] = submissionForProjection?.crowdfundingProjectId
-            ? await db
-              .select()
-              .from(crowdfundingProjects)
-              .where(eq(crowdfundingProjects.id, submissionForProjection.crowdfundingProjectId))
-              .limit(1)
-            : [];
-          const projection = submissionForProjection
-            ? await buildSpaceCrowdfundingProjection({
-              investmentCop: Number(submissionForProjection.estimatedInvestmentCop ?? 0),
-              totalPowerKw: Number(submissionForProjection.estimatedPowerKw ?? 0),
-              spaceType: submissionForProjection.spaceType,
-              allySharePercent: submissionForProjection.allySharePercent,
-              investorSharePercent: submissionForProjection.investorSharePercent,
-              evgreenSharePercent: submissionForProjection.evgreenSharePercent,
-              estimatedDailyVehicles: Number(submissionForProjection.estimatedDailyVehicles ?? 0),
-              estimatedEvPercent: Number(submissionForProjection.estimatedEvPercent ?? 0),
-              chargerCount: Number(submissionForProjection.estimatedChargerCount ?? 0),
-              operatingHoursStart: submissionForProjection.operatingHoursStart,
-              operatingHoursEnd: submissionForProjection.operatingHoursEnd,
-              is24Hours: submissionForProjection.is24Hours,
-              hasSolarPanels: submissionForProjection.hasSolarPanels,
-              solarCoveragePercent: Number(submissionForProjection.solarCoveragePercent ?? 0),
-              solarEnergyCostPerKwh: submissionForProjection.solarEnergyCostPerKwh === null ? null : Number(submissionForProjection.solarEnergyCostPerKwh),
-              currentProject,
-            })
-            : null;
-
-          if (projection) {
-            await db.update(spaceSubmissions)
-              .set({
-                estimatedRoiPercent: sanitizeProjectionRoi(projection.selected.roiAnnualPercent),
-                estimatedPaybackMonths: sanitizeProjectionPayback(projection.selected.paybackMonths),
-                financialProjectionUpdatedAt: toSqlTimestamp(),
-                financialProjectionUpdatedBy: ctx.user.id,
-              })
-              .where(eq(spaceSubmissions.id, id));
-            if (submissionForProjection?.crowdfundingProjectId) {
-              await db.update(crowdfundingProjects)
-                .set({
-                  financialProjectionSnapshot: projection.snapshot,
-                  financialProjectionScenario: projection.selectedScenario,
-                } as any)
-                .where(eq(crowdfundingProjects.id, submissionForProjection.crowdfundingProjectId));
-            }
-          }
-        }
-
         const inheritedFields = [
           "spaceName", "address", "city", "department", "latitude", "longitude",
           "estimatedInvestmentCop", "minimumInvestmentCop", "estimatedRoiPercent",
@@ -2523,6 +2485,16 @@ export const spacesRouter = router({
 						isCover: spacePhotos.isCover, isConceptual: spacePhotos.isConceptual,
 					}).from(spacePhotos).where(eq(spacePhotos.submissionId, id)).orderBy(spacePhotos.sortOrder);
 	            const projectUpdate = buildCrowdfundingProjectInheritanceUpdate(updatedSubmission, inheritedPhotos);
+            // El snapshot de herencia puede actualizarse sin reemplazar los resúmenes
+            // económicos. La proyección ya se guardó atómicamente con su propia precisión.
+            delete projectUpdate.estimatedRoiPercent;
+            delete projectUpdate.estimatedPaybackMonths;
+            if (!projectionInputChanged && input.estimatedRoiPercent !== undefined && Number(input.estimatedRoiPercent) !== Number(previousSubmission.estimatedRoiPercent)) {
+              projectUpdate.estimatedRoiPercent = sanitizeProjectionRoi(input.estimatedRoiPercent, 5);
+            }
+            if (!projectionInputChanged && input.estimatedPaybackMonths !== undefined && Number(input.estimatedPaybackMonths) !== Number(previousSubmission.estimatedPaybackMonths)) {
+              projectUpdate.estimatedPaybackMonths = sanitizeProjectionPayback(input.estimatedPaybackMonths);
+            }
 
             await db.update(crowdfundingProjects)
               .set(projectUpdate as any)
@@ -2530,7 +2502,16 @@ export const spacesRouter = router({
           }
         }
 
-        return { success: true };
+        const warnings = nextDistributionProjection && nextDistributionProjection.selected.roiAnnualPercent > 999.99
+          ? ["Los cambios se guardaron, pero el ROI calculado excede el rango del resumen del proyecto. Revisa la inversión ingresada en pesos COP; se conserva el cálculo completo en los escenarios, sin sustituirlo por un porcentaje artificial."]
+          : [];
+        return { success: true, warnings };
+        } catch (error) {
+          if (error instanceof TRPCError) throw error;
+          const message = safeSpacePersistenceError(error);
+          console.error("[Spaces] Fallo de guardado:", message);
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message });
+        }
       }),
 
     // ========================================================================

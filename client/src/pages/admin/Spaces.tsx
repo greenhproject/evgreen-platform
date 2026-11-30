@@ -39,6 +39,7 @@ import {
   parseGestorCommissionPercentInput,
 } from "@shared/gestor-commission";
 import { getPhotoTypeLabel } from "@shared/photo-type-labels";
+import { humanizeSpaceError } from "@shared/space-save-errors";
 import { removePendingSpacePhoto, setPendingSpacePhotoCover } from "./space-photo-selection";
 import {
   MapPin, Search, Filter, Eye, Zap, Star, Send, Globe, Brain,
@@ -152,16 +153,6 @@ function getOperatingHoursPerDay(start: unknown, end: unknown, is24Hours: unknow
   if (startMinutes === null || endMinutes === null) return 16;
   const duration = endMinutes > startMinutes ? endMinutes - startMinutes : (24 * 60 - startMinutes) + endMinutes;
   return duration > 0 ? duration / 60 : 16;
-}
-
-function humanizeSpaceError(message: string, action: "crear" | "actualizar") {
-  if (/out of range|data truncated|value is out of range/i.test(message)) {
-    return `Uno de los valores numéricos excede el rango permitido para ${action} el espacio. Verifica importes, porcentajes o potencias e inténtalo de nuevo.`;
-  }
-  if (/failed query|insert into [`"]?space_submissions|unknown column|incorrect decimal|data truncated/i.test(message)) {
-    return `No fue posible ${action} el espacio. Revisa los valores numéricos: puedes usar punto o coma (por ejemplo, 1.500.000 o 112,5) e inténtalo de nuevo.`;
-  }
-  return message;
 }
 
 function parseAiAnalysis(value: string | null | undefined): Record<string, any> | null {
@@ -3530,7 +3521,8 @@ function SpaceDetailDialog({
                     contentType: "application/pdf",
                   };
                 }
-                await updateSpaceMutation.mutateAsync(payload as any);
+                const saved = await updateSpaceMutation.mutateAsync(payload as any);
+                for (const warning of saved.warnings ?? []) toast.warning(warning, { duration: 12000 });
                 // Upload new photos if any
                 if (editPhotos.length > 0) {
                   const photosData = await Promise.all(
