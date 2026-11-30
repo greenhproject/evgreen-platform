@@ -17,6 +17,7 @@ import { ManualFormalizationAudit, ManualFormalizationFields } from "@/component
 import { SpacePhotoLightbox } from "@/components/spaces/SpacePhotoLightbox";
 import { CommercialDistributionEditor } from "@/components/spaces/CommercialDistributionEditor";
 import { SignedLetterDownload } from "@/components/spaces/SignedLetterDownload";
+import { SpaceFeasibilityPanel } from "@/components/spaces/SpaceFeasibilityPanel";
 import {
   commercialDistributionForForm,
   commercialDistributionToDraft,
@@ -2233,6 +2234,10 @@ function SpaceDetailDialog({
                 </Button>}
               </div>
             </div>
+
+            {canManageAdministrativeDetails && space.letterAcceptedAt && (
+              <SpaceFeasibilityPanel submissionId={id} />
+            )}
 
             <div className="rounded-lg border border-emerald-400/25 bg-emerald-500/5 p-3 text-xs leading-5 text-gray-300">
               <p className="font-semibold text-emerald-200">Reparto vigente para ambos PDF</p>

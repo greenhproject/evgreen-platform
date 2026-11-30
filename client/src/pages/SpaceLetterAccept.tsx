@@ -19,7 +19,7 @@ export default function SpaceLetterAccept() {
   const [signerDocument, setSignerDocument] = useState("");
   const [accepted, setAccepted] = useState(false);
   const [termsChecked, setTermsChecked] = useState(false);
-  const [result, setResult] = useState<{ success: boolean; spaceName?: string; code?: string; pdfUrl?: string } | null>(null);
+  const [result, setResult] = useState<{ success: boolean; spaceName?: string; code?: string; pdfUrl?: string; feasibilityUrl?: string } | null>(null);
 
   const acceptMutation = trpc.spaces.acceptLetter.useMutation();
   const allyPdfMutation = trpc.spaces.downloadAllySpacePdf.useMutation();
@@ -70,6 +70,16 @@ export default function SpaceLetterAccept() {
 
   // Success view
   if (result?.success) {
+    let feasibilityHref: string | undefined;
+    if (result.feasibilityUrl) {
+      try {
+        const url = new URL(result.feasibilityUrl, window.location.origin);
+        const approvedOrigin = url.origin === window.location.origin || (url.protocol === "https:" && ["app.evgreen.lat", "evgreen.lat", "www.evgreen.lat"].includes(url.hostname) && (!url.port || url.port === "443"));
+        if (approvedOrigin && !url.username && !url.password && !url.search && !url.hash && /^\/factibilidad\/[A-Za-z0-9_-]+$/.test(url.pathname)) {
+          feasibilityHref = url.href;
+        }
+      } catch { /* An unavailable link must not create a misleading CTA. */ }
+    }
     return (
       <div className="min-h-screen bg-[#0a0f1a] flex items-center justify-center p-4">
         <div className="max-w-lg w-full text-center">
@@ -91,6 +101,20 @@ export default function SpaceLetterAccept() {
             <p className="text-xl font-mono font-bold text-emerald-400">{result.code}</p>
           </div>
 
+          <section aria-labelledby="feasibility-next-step" className="bg-[#111827] border border-emerald-500/30 rounded-2xl p-6 mb-6 text-left">
+            <p className="text-xs font-medium uppercase tracking-wider text-emerald-300 mb-2">Siguiente paso</p>
+            <h2 id="feasibility-next-step" className="text-lg font-semibold text-white">Documentos para el estudio de factibilidad</h2>
+            <p className="mt-2 text-sm leading-relaxed text-gray-400">Seleccione persona natural o jurídica y adjunte la documentación del solicitante y del predio. Cada archivo se guarda individualmente antes de enviar la solicitud a revisión.</p>
+            {feasibilityHref ? (
+              <a href={feasibilityHref} rel="noreferrer" referrerPolicy="no-referrer" className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-medium text-white hover:bg-emerald-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400">
+                <FileText aria-hidden="true" className="h-4 w-4 shrink-0" />Cargar documentos
+              </a>
+            ) : (
+              <p className="mt-4 text-sm text-gray-300">Si el enlace no aparece aquí, revise la invitación para cargar documentos o solicítela a su contacto de EVGreen.</p>
+            )}
+            <p className="mt-3 text-xs leading-relaxed text-gray-500">Entregar documentos no garantiza viabilidad, financiación ni instalación.</p>
+          </section>
+
           {/* Constancia PDF */}
           <div className="bg-[#111827] border border-emerald-500/30 rounded-2xl p-6 mb-6">
             <div className="flex items-center gap-3 mb-3">
@@ -103,7 +127,7 @@ export default function SpaceLetterAccept() {
               </div>
             </div>
             <p className="text-sm text-gray-400 mb-4">
-              Se ha generado un PDF con la constancia de su firma digital que incluye sus datos, fecha, hora, IP y hash de verificación. <strong className="text-gray-300">También se ha enviado una copia a su correo electrónico.</strong>
+              La constancia de firma digital reúne sus datos, fecha, hora, IP y hash de verificación. El sistema enviará la constancia al correo registrado; el envío no confirma su entrega al destinatario.
             </p>
             {result.pdfUrl && (
               <a
@@ -118,7 +142,7 @@ export default function SpaceLetterAccept() {
             )}
             <div className="flex items-center gap-2 text-xs text-emerald-400/70">
               <Mail className="w-3.5 h-3.5" />
-              <span>También se ha enviado una copia a su correo electrónico</span>
+              <span>Revise su correo y la carpeta de spam para consultar la constancia.</span>
             </div>
           </div>
 
@@ -149,10 +173,10 @@ export default function SpaceLetterAccept() {
           <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-4 mb-6 text-left">
             <h3 className="text-sm font-medium text-emerald-300 mb-2">Próximos pasos:</h3>
             <ul className="text-sm text-gray-400 space-y-1.5">
-              <li>1. Nuestro equipo publicará su espacio en la plataforma de inversión</li>
-              <li>2. Inversionistas podrán ver y financiar la instalación del cargador</li>
-              <li>3. Una vez fondeado, coordinaremos la instalación</li>
-              <li>4. Comenzará a generar ingresos pasivos por cada carga realizada</li>
+              <li>1. Cargue y envíe los documentos requeridos para revisión.</li>
+              <li>2. EVGreen revisará la información y realizará el estudio de factibilidad del espacio.</li>
+              <li>3. Si el proyecto es viable, se evaluará la etapa de inversión y financiación.</li>
+              <li>4. La eventual instalación dependerá de la viabilidad, los acuerdos y la financiación necesaria.</li>
             </ul>
           </div>
 

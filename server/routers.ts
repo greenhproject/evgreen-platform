@@ -44,6 +44,7 @@ import { maintenanceScheduleRouter } from "./maintenance/maintenance-schedule-ro
 import { buildApiKeysRouter } from "./api/api-keys-router";
 import { quotesRouter } from "./quotes/quotes-router";
 import { spacesRouter } from "./spaces/spaces-router";
+import { feasibilityRouter } from "./spaces/feasibility/router";
 import { requiresFinancialOverride } from "./spaces/crowdfunding-inheritance";
 import { toIsoDateOrEmpty } from "./transactions/date-serialization";
 import { resolveNocScope } from "./noc/noc-access";
@@ -9319,6 +9320,7 @@ export const appRouter = router({
   claims: claimsRouter,
   quotes: quotesRouter,
   spaces: spacesRouter,
+  spaceFeasibility: feasibilityRouter,
   gestor: gestorRouter,
   partners: partnersRouter,
   profiles: profilesRouter,

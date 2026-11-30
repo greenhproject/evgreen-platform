@@ -10,6 +10,8 @@ import { z } from "zod";
 import { getDb, getPlatformSettings } from "../db";
 import { getResendClient } from "../email/resend-client";
 import { buildCrowdfundingProjectInheritanceUpdate, getCrowdfundingInheritanceSnapshot } from "./crowdfunding-inheritance";
+import { commitLetterAcceptance } from "./letter-feasibility-acceptance";
+import { sendFeasibilityInvitation } from "./feasibility/service";
 import {
   spaceSubmissions,
   spacePhotos,
@@ -1015,26 +1017,23 @@ export const spacesRouter = router({
         // No bloquear la firma si el PDF falla
       }
 
-      // Actualizar BD con todos los datos de la firma
-      await db.update(spaceSubmissions)
-        .set({
-          spaceStatus: "letter_accepted",
-          letterAcceptedAt: signedAt.toISOString().slice(0, 19).replace("T", " "),
-          letterSignerName: input.signerName,
-          letterSignerDocument: input.signerDocument,
-          letterSignerIp: clientIp,
-          letterSignerUserAgent: userAgent,
-          ...(pdfUrl ? { signedLetterPdfUrl: pdfUrl, signedLetterPdfKey: pdfKey } : {}),
-        })
-        .where(eq(spaceSubmissions.id, submission.id));
-
-      await recordSpaceStatusChange(db, {
-        submissionId: submission.id,
-        fromStatus: "letter_sent",
-        toStatus: "letter_accepted",
-        changedByRole: "external_signer",
-        note: `Carta de intención firmada por ${input.signerName}.`,
+      // Firma + historia + solicitud en una sola transacción; CAS impide dobles aceptaciones.
+      const feasibility = await commitLetterAcceptance(db, submission, {
+        signedAt,
+        signerName: input.signerName,
+        signerDocument: input.signerDocument,
+        clientIp,
+        userAgent,
+        pdfUrl,
+        pdfKey,
       });
+
+      // El proveedor no puede deshacer una firma confirmada: el outbox conserva el reintento.
+      try {
+        await sendFeasibilityInvitation(submission.id);
+      } catch {
+        console.warn("[Spaces] Invitación documental pendiente de reintento.");
+      }
 
       // Enviar copia del PDF al firmante por email (trazabilidad)
       try {
@@ -1075,13 +1074,13 @@ export const spacesRouter = router({
         const { notifyOwner } = await import("../_core/notification");
         await notifyOwner({
           title: `Carta de intención aceptada: ${submission.spaceName}`,
-          content: `${input.signerName} (${input.signerDocument}) ha aceptado la carta de intención para "${submission.spaceName}" en ${submission.city}. Código: ${submission.code}.${pdfUrl ? ` PDF de constancia: ${pdfUrl}` : ""} Ya puede publicar el espacio en el muro de crowdfunding.`,
+          content: `${input.signerName} ha aceptado la carta de intención para "${submission.spaceName}" en ${submission.city}. Código: ${submission.code}. Se creó el expediente documental para el estudio de factibilidad; revíselo dentro del espacio antes de avanzar.`,
         });
       } catch (err) {
         console.error("[Spaces] Error notifying owner:", err);
       }
 
-      return { success: true, spaceName: submission.spaceName, code: submission.code, pdfUrl: pdfUrl || undefined };
+      return { success: true, spaceName: submission.spaceName, code: submission.code, pdfUrl: pdfUrl || undefined, feasibilityUrl: feasibility.url };
     }),
 
   // ========================================================================
