@@ -157,6 +157,7 @@ const AdminQuotesSettings = lazy(() => import("./pages/admin/QuotesSettings"));
 const QuotePublic = lazy(() => import("./pages/QuotePublic"));
 const SpaceSubmission = lazy(() => import("./pages/SpaceSubmission"));
 const SpaceLetterAccept = lazy(() => import("./pages/SpaceLetterAccept"));
+const SpaceFeasibility = lazy(() => import("./pages/SpaceFeasibility"));
 const Crowdfunding = lazy(() => import("./pages/Crowdfunding"));
 const AdminSpaces = lazy(() => import("./pages/admin/Spaces"));
 const AdminContracts = lazy(() => import("./pages/admin/Contracts"));
@@ -806,7 +807,7 @@ function AdvertiserPortalRoute({ children }: { children: React.ReactNode }) {
 }
 
 // Rutas públicas que NO necesitan esperar autenticación
-const PUBLIC_PATHS = ["/login", "/partners", "/investors", "/landing", "/saas", "/gracias-inversionistas", "/postula-tu-espacio", "/cotizacion", "/carta-intencion", "/crowdfunding"];
+const PUBLIC_PATHS = ["/login", "/partners", "/investors", "/landing", "/saas", "/gracias-inversionistas", "/postula-tu-espacio", "/cotizacion", "/carta-intencion", "/factibilidad", "/crowdfunding"];
 
 function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some(p => pathname === p || pathname.startsWith(p + "/"));
@@ -876,6 +877,13 @@ function Router() {
         <Route path="/carta-intencion/:token">
           <Suspense fallback={<LazySpinner />}>
             <SpaceLetterAccept />
+          </Suspense>
+        </Route>
+
+        {/* Expediente documental (público, con enlace personal limitado) */}
+        <Route path="/factibilidad/:token">
+          <Suspense fallback={<LazySpinner />}>
+            <SpaceFeasibility />
           </Suspense>
         </Route>
 

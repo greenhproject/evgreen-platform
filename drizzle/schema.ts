@@ -3268,3 +3268,6 @@ export type InsertTenantBillingSettings = typeof tenantBillingSettings.$inferIns
 export type TenantBillingSettings = typeof tenantBillingSettings.$inferSelect;
 export type InsertElectronicInvoice = typeof electronicInvoices.$inferInsert;
 export type ElectronicInvoice = typeof electronicInvoices.$inferSelect;
+
+// Expediente documental posterior a la firma de la carta de intención.
+export { spaceFeasibilityRequests, spaceFeasibilityDocuments, spaceFeasibilityAutomation } from "./space-feasibility-schema";

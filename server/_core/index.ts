@@ -46,6 +46,7 @@ import { buildInitialMeterValuesTrigger } from "../../shared/ocpp-initial-meter-
 import { handleBillingWebhook } from "../billing/webhook";
 import { handleWhatsAppWebhook, verifyWhatsAppWebhook } from "../whatsapp/webhook";
 import { sdk } from "./sdk";
+import { feasibilityEmailRetryHandler } from "../spaces/feasibility-scheduled";
 
 // Grace period para desconexiones temporales del legacy CSMS
 // Evita notificaciones por reconexiones intermitentes (WiFi inestable, reinicios breves)
@@ -332,6 +333,9 @@ async function startServer() {
       return res.status(500).json({ ok: false, error: err.message });
     }
   });
+
+  // Correo documental: identidad cron verificada y tarea persistida por UID.
+  app.post("/api/scheduled/space-feasibility-emails", feasibilityEmailRetryHandler);
 
   // ─── Heartbeat: recordatorios habituales de carga ─────────────────────────
   // Evalúa la franja día+hora local del usuario y respeta su opt-in de WhatsApp.

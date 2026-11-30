@@ -413,9 +413,18 @@
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      // El portal lleva una credencial personal en la ruta: nunca enviarla a analítica.
+      window.evgreenAnalyticsBeforeSend = function(type, payload) {
+        var values = [window.location.pathname, payload && payload.url, payload && payload.referrer];
+        if (values.some(function(value) { return /(?:^|\/)factibilidad(?:\/|$)/.test(String(value || '')); })) return false;
+        return payload;
+      };
+    </script>
     <script
       defer
       src="%VITE_ANALYTICS_ENDPOINT%/umami"
+      data-before-send="evgreenAnalyticsBeforeSend"
       data-website-id="%VITE_ANALYTICS_WEBSITE_ID%"></script>
     
     <!-- Registro del Service Worker + Auto-recuperación del splash screen -->
