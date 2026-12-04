@@ -47,6 +47,7 @@ import { handleBillingWebhook } from "../billing/webhook";
 import { handleWhatsAppWebhook, verifyWhatsAppWebhook } from "../whatsapp/webhook";
 import { sdk } from "./sdk";
 import { feasibilityEmailRetryHandler } from "../spaces/feasibility-scheduled";
+import { merchantRewardsScheduledHandler } from "../merchants/scheduled";
 
 // Grace period para desconexiones temporales del legacy CSMS
 // Evita notificaciones por reconexiones intermitentes (WiFi inestable, reinicios breves)
@@ -202,6 +203,9 @@ async function startServer() {
   app.post("/api/whatsapp/webhook", express.text({ type: ["application/json", "application/*+json"], limit: "3mb" }), handleWhatsAppWebhook);
   // PDF contractual manual: token opaco, revocable y con vencimiento; el archivo se entrega mediante URL temporal de almacenamiento.
   app.get("/api/contracts/manual/:token", handleManualContractDownload);
+  // Rewards aplica su propio límite JSON de 16 KiB, antes del parser amplio de archivos.
+  const { default: merchantRewardsApi } = await import("../merchants/api");
+  app.use("/api/merchant-rewards/v1", merchantRewardsApi);
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
@@ -336,6 +340,9 @@ async function startServer() {
 
   // Correo documental: identidad cron verificada y tarea persistida por UID.
   app.post("/api/scheduled/space-feasibility-emails", feasibilityEmailRetryHandler);
+
+  // Comercios aliados: vencimientos y webhooks durables por UID autenticado.
+  app.post("/api/scheduled/merchant-rewards-jobs", merchantRewardsScheduledHandler);
 
   // ─── Heartbeat: recordatorios habituales de carga ─────────────────────────
   // Evalúa la franja día+hora local del usuario y respeta su opt-in de WhatsApp.

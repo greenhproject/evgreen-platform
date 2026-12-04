@@ -65,6 +65,8 @@ const UserMap = lazy(() => import("./pages/user/Map"));
 const UserWallet = lazy(() => import("./pages/user/Wallet"));
 const UserHistory = lazy(() => import("./pages/user/History"));
 const UserProfile = lazy(() => import("./pages/user/Profile"));
+const UserRewards = lazy(() => import("./pages/user/Rewards"));
+const MerchantPortal = lazy(() => import("./pages/merchant/Portal"));
 const UserReservations = lazy(() => import("./pages/user/Reservations"));
 const UserSupport = lazy(() => import("./pages/user/Support"));
 const StationDetail = lazy(() => import("./pages/user/StationDetail"));
@@ -131,6 +133,7 @@ const AdminTransactions = lazy(() => import("./pages/admin/Transactions"));
 const AdminTariffs = lazy(() => import("./pages/admin/Tariffs"));
 const AdminReports = lazy(() => import("./pages/admin/Reports"));
 const AdminSettings = lazy(() => import("./pages/admin/Settings"));
+const AdminMerchants = lazy(() => import("./pages/admin/Merchants"));
 const AdminWhatsAppConfig = lazy(() => import("./pages/admin/WhatsAppConfig"));
 const TVDashboard = lazy(() => import("./pages/admin/TVDashboard"));
 const AdminBanners = lazy(() => import("./pages/admin/Banners"));
@@ -766,6 +769,14 @@ function ProtectedRoute({
   return <>{children}</>;
 }
 
+/** Commerce authorization is membership-based; the user's original platform role remains unchanged. */
+function RewardsAuthenticatedRoute({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, loading, refresh } = useAuth();
+  if (loading) return <LoadingGuard isLoading={true} timeoutMs={10000} onRetry={() => refresh()}><div /></LoadingGuard>;
+  if (!isAuthenticated) return <LoginScreen />;
+  return <>{children}</>;
+}
+
 /**
  * Mantiene el contexto de entrada de Ads: el visitante ve login, una cuenta
  * de usuario ve registro y solo el perfil advertiser/admin entra al portal.
@@ -904,6 +915,8 @@ function Router() {
         <Route path="/history" component={UserHistory} />
         <Route path="/reservations" component={UserReservations} />
         <Route path="/profile" component={UserProfile} />
+        <Route path="/rewards"><RewardsAuthenticatedRoute><UserRewards /></RewardsAuthenticatedRoute></Route>
+        <Route path="/comercio"><RewardsAuthenticatedRoute><MerchantPortal /></RewardsAuthenticatedRoute></Route>
         <Route path="/support" component={UserSupport} />
         <Route path="/assistant" component={AIAssistant} />
         <Route path="/settings/notifications" component={UserSettingsNotifications} />
@@ -1200,6 +1213,11 @@ function Router() {
             <AdminLayout>
               <AdminSettings />
             </AdminLayout>
+          </ProtectedRoute>
+        </Route>
+        <Route path="/admin/merchants">
+          <ProtectedRoute allowedRoles={["admin"]}>
+            <AdminLayout><AdminMerchants /></AdminLayout>
           </ProtectedRoute>
         </Route>
         <Route path="/admin/ocpi">
@@ -1721,6 +1739,8 @@ function App() {
 
   // Las rutas públicas se renderizan inmediatamente sin esperar auth
   const isPublic = isPublicPath(location);
+  const isMerchantPortal = location === "/comercio";
+  const isRewardsArea = location === "/rewards";
 
   // Protección principal: si auth tarda más de 10s, mostrar opciones de recuperación
   const isInitialLoading = !isPublic && authLoading;
@@ -1743,11 +1763,11 @@ function App() {
             <>
               <Router />
               <Suspense fallback={null}>
-                <ActiveChargingBanner />
-                {isAuthenticated && <AIChatWidget />}
-                <InstallBanner />
+                {!isMerchantPortal && <ActiveChargingBanner />}
+                {!isMerchantPortal && isAuthenticated && <AIChatWidget />}
+                {!isMerchantPortal && <InstallBanner />}
               </Suspense>
-              {isAuthenticated && !isPublic && user?.role === "user" && <UserOnboardingGate />}
+              {isAuthenticated && !isPublic && !isMerchantPortal && !isRewardsArea && user?.role === "user" && <UserOnboardingGate />}
             </>
           </LoadingGuard>
         </TooltipProvider>

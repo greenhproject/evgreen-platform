@@ -78,6 +78,15 @@ export function LoyaltyAdminPanel() {
 
   return (
     <div className="space-y-6">
+      <Card className="flex flex-col gap-4 border-emerald-500/20 bg-emerald-500/5 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div className="min-w-0">
+          <h3 className="font-semibold">Red de comercios aliados</h3>
+          <p className="mt-1 text-sm text-muted-foreground">Revisa solicitudes, activa tiendas y supervisa sus beneficios sin cambiar los puntos de los usuarios.</p>
+        </div>
+        <Button asChild className="min-h-11 shrink-0">
+          <a href="/admin/merchants"><Users className="mr-2 h-4 w-4" />Gestionar comercios</a>
+        </Button>
+      </Card>
       {/* Estadísticas generales */}
       {stats && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">

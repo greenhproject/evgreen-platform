@@ -29,6 +29,7 @@ import { trpc } from "@/lib/trpc";
 import { SplashBanner } from "@/components/Banner";
 import { openExternalUrl } from "@/lib/openExternal";
 import { ExternalLink } from "lucide-react";
+import { MerchantApprovalBanner } from "@/components/MerchantApprovalBanner";
 
 // Clave de localStorage para controlar frecuencia del splash
 const SPLASH_LAST_SHOWN_KEY = "evgreen_splash_last_shown";
@@ -319,6 +320,7 @@ export default function UserLayout({
 
       {/* Main Content */}
       <main className="flex-1 min-h-0 overflow-auto overscroll-contain">
+        <MerchantApprovalBanner visible={["/map", "/profile", "/wallet", "/history"].includes(location)} />
         <AnimatePresence mode="wait">
           <motion.div
             key={location}

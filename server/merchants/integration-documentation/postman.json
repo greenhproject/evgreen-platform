@@ -1,0 +1,253 @@
+{
+  "info": {
+    "name": "EVGreen Merchant Rewards — TEST primero",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Ejemplos sin secretos. Capturar redemptionId de solicitud. Cambiar orderReference y claves para nuevo pedido; conservarlas para retry."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://app.evgreen.lat/api/merchant-rewards/v1"
+    },
+    {
+      "key": "apiKey",
+      "value": "<TEST_KEY_FROM_BACKEND_SECRET_STORE>"
+    },
+    {
+      "key": "redemptionId",
+      "value": "<REDEMPTION_UUID>"
+    },
+    {
+      "key": "orderReference",
+      "value": "DEMO-ORDER-001"
+    },
+    {
+      "key": "requestKey",
+      "value": "request-DEMO-ORDER-001"
+    },
+    {
+      "key": "approveKey",
+      "value": "approve-DEMO-ORDER-001"
+    },
+    {
+      "key": "confirmKey",
+      "value": "confirm-DEMO-ORDER-001"
+    },
+    {
+      "key": "cancelKey",
+      "value": "cancel-DEMO-ORDER-001"
+    },
+    {
+      "key": "reverseKey",
+      "value": "reverse-DEMO-ORDER-001"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/health",
+        "description": "Importar y reemplazar placeholders. No ejecutar LIVE sin autorización del cliente. Ver quickstart."
+      }
+    },
+    {
+      "name": "Mi comercio",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{apiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/me",
+        "description": "Importar y reemplazar placeholders. No ejecutar LIVE sin autorización del cliente. Ver quickstart."
+      }
+    },
+    {
+      "name": "Beneficios",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{apiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/benefits",
+        "description": "Importar y reemplazar placeholders. No ejecutar LIVE sin autorización del cliente. Ver quickstart."
+      }
+    },
+    {
+      "name": "Solicitar TEST",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{apiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{requestKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/redemptions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"benefitId\": 1,\n  \"customerCode\": \"DEMO\",\n  \"purchaseCop\": 10000,\n  \"orderReference\": \"{{orderReference}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Importar y reemplazar placeholders. No ejecutar LIVE sin autorización del cliente. Ver quickstart."
+      }
+    },
+    {
+      "name": "Aprobar DEMO (no LIVE)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{apiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{approveKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/sandbox/authorize",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id\": \"{{redemptionId}}\",\n  \"customerCode\": \"DEMO\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Importar y reemplazar placeholders. No ejecutar LIVE sin autorización del cliente. Ver quickstart."
+      }
+    },
+    {
+      "name": "Consultar",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{apiKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/redemptions/{{redemptionId}}",
+        "description": "Importar y reemplazar placeholders. No ejecutar LIVE sin autorización del cliente. Ver quickstart."
+      }
+    },
+    {
+      "name": "Confirmar",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{apiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{confirmKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/redemptions/{{redemptionId}}/confirm",
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Importar y reemplazar placeholders. No ejecutar LIVE sin autorización del cliente. Ver quickstart."
+      }
+    },
+    {
+      "name": "Cancelar (otro pedido)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{apiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{cancelKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/redemptions/{{redemptionId}}/cancel",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Cliente canceló pedido\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Importar y reemplazar placeholders. No ejecutar LIVE sin autorización del cliente. Ver quickstart."
+      }
+    },
+    {
+      "name": "Revertir APPLIED",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{apiKey}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{reverseKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/redemptions/{{redemptionId}}/reverse",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Devolución de pedido\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Importar y reemplazar placeholders. No ejecutar LIVE sin autorización del cliente. Ver quickstart."
+      }
+    }
+  ]
+}

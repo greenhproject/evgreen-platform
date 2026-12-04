@@ -3271,3 +3271,7 @@ export type ElectronicInvoice = typeof electronicInvoices.$inferSelect;
 
 // Expediente documental posterior a la firma de la carta de intención.
 export { spaceFeasibilityRequests, spaceFeasibilityDocuments, spaceFeasibilityAutomation } from "./space-feasibility-schema";
+
+// EVGreen Rewards: membresías propias sin reemplazar el rol principal del usuario.
+export * from "./merchant-rewards-schema";
+export * from "./merchant-integration-schema";

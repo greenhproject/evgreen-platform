@@ -221,6 +221,13 @@ export default function UserProfile() {
       ],
     },
     {
+      title: "EVGreen Rewards",
+      items: [
+        { icon: Gift, label: "Beneficios y canjes en comercios", path: "/rewards" },
+        { icon: Building2, label: "Portal de comercio aliado", path: "/comercio" },
+      ],
+    },
+    {
       title: "Preferencias",
       items: [
         { icon: Bell, label: "Notificaciones", path: "/settings/notifications" },

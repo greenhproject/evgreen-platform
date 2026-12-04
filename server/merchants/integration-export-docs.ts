@@ -1,0 +1,10 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { merchantOpenAPI, merchantPostman, merchantQuickstart } from "./docs";
+const target = join(dirname(fileURLToPath(import.meta.url)), "integration-documentation");
+mkdirSync(target, { recursive: true });
+writeFileSync(join(target, "openapi.json"), `${JSON.stringify(merchantOpenAPI, null, 2)}\n`);
+writeFileSync(join(target, "postman.json"), `${JSON.stringify(merchantPostman, null, 2)}\n`);
+writeFileSync(join(target, "quickstart.md"), `${merchantQuickstart.trim()}\n`);
+console.log(`Documentos de integración exportados a ${target}`);
