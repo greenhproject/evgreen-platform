@@ -45,6 +45,8 @@ import { buildApiKeysRouter } from "./api/api-keys-router";
 import { quotesRouter } from "./quotes/quotes-router";
 import { spacesRouter } from "./spaces/spaces-router";
 import { feasibilityRouter } from "./spaces/feasibility/router";
+import { merchantRewardsRouter } from "./merchants/router";
+import { merchantIntegrationRouter } from "./merchants/integration-router";
 import { requiresFinancialOverride } from "./spaces/crowdfunding-inheritance";
 import { toIsoDateOrEmpty } from "./transactions/date-serialization";
 import { resolveNocScope } from "./noc/noc-access";
@@ -9321,6 +9323,8 @@ export const appRouter = router({
   quotes: quotesRouter,
   spaces: spacesRouter,
   spaceFeasibility: feasibilityRouter,
+  merchantRewards: merchantRewardsRouter,
+  merchantIntegration: merchantIntegrationRouter,
   gestor: gestorRouter,
   partners: partnersRouter,
   profiles: profilesRouter,

@@ -3,7 +3,8 @@
  * Muestra el saldo de puntos, nivel, progreso y opciones de redención
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { Link } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -41,27 +42,32 @@ function getNextLevel(currentIndex: number) {
 export function LoyaltyCard() {
   const [showRedeemDialog, setShowRedeemDialog] = useState(false);
   const [redeemAmount, setRedeemAmount] = useState(100);
+  const redemptionAttempt = useRef<{ points: number; key: string } | null>(null);
+  const utils = trpc.useUtils();
 
   const { data: summary, refetch } = (trpc as any).loyalty?.getBalance?.useQuery?.() ?? { data: null, refetch: () => {} };
   const { data: config } = (trpc as any).loyalty?.getConfig?.useQuery?.() ?? { data: null };
   const redeemMutation = (trpc as any).loyalty?.redeem?.useMutation?.({
     onSuccess: (result: any) => {
-      toast.success(`¡${result.pointsRedeemed} puntos redimidos! Descuento aplicado en tu próxima carga.`);
+      toast.success(`${result.pointsRedeemed} puntos convertidos en saldo de tu billetera.`);
+      redemptionAttempt.current = null;
       setShowRedeemDialog(false);
       refetch?.();
+      utils.merchantRewards.invalidate();
     },
     onError: (err: any) => {
       toast.error(err.message || "Error al redimir puntos");
     },
   }) ?? { mutate: () => {}, isPending: false };
 
-  const points = summary?.balance ?? 0;
+  const balance = summary?.balance ?? 0;
+  const points = summary?.availableBalance ?? balance;
   const totalEarned = summary?.totalEarned ?? 0;
   const totalRedeemed = summary?.totalRedeemed ?? 0;
-  const { level, index: levelIndex } = getLevel(points);
+  const { level, index: levelIndex } = getLevel(balance);
   const nextLevel = getNextLevel(levelIndex);
   const progressToNext = nextLevel
-    ? Math.min(100, ((points - level.minPoints) / (nextLevel.minPoints - level.minPoints)) * 100)
+    ? Math.min(100, ((balance - level.minPoints) / (nextLevel.minPoints - level.minPoints)) * 100)
     : 100;
 
   const pointValue = config?.pointValueCop ?? 50;
@@ -120,6 +126,7 @@ export function LoyaltyCard() {
               <p className="text-emerald-200/70 text-xs mt-0.5">
                 ≈ ${(points * pointValue).toLocaleString("es-CO")} COP en descuentos
               </p>
+              {balance > points && <p className="text-xs text-emerald-100 mt-1">{(balance - points).toLocaleString()} puntos reservados para un canje autorizado.</p>}
             </div>
 
             {/* Progreso al siguiente nivel */}
@@ -127,7 +134,7 @@ export function LoyaltyCard() {
               <div>
                 <div className="flex justify-between text-xs text-emerald-200/80 mb-1">
                   <span>{level.name}</span>
-                  <span>{nextLevel.icon} {nextLevel.name} en {(nextLevel.minPoints - points).toLocaleString()} pts</span>
+                  <span>{nextLevel.icon} {nextLevel.name} en {(nextLevel.minPoints - balance).toLocaleString()} pts</span>
                 </div>
                 <div className="h-1.5 bg-white/20 rounded-full overflow-hidden">
                   <motion.div
@@ -174,11 +181,11 @@ export function LoyaltyCard() {
             <Button
               className="flex-1 h-10"
               disabled={!canRedeem}
-              onClick={() => setShowRedeemDialog(true)}
+              onClick={() => { setRedeemAmount(minRedeem); setShowRedeemDialog(true); }}
               style={canRedeem ? { background: "linear-gradient(135deg, #059669, #10b981)" } : {}}
             >
               <Gift className="w-4 h-4 mr-2" />
-              {canRedeem ? "Redimir puntos" : `Faltan ${minRedeem - points} pts`}
+              {canRedeem ? "Convertir a saldo" : `Faltan ${minRedeem - points} pts`}
             </Button>
 
             {marketplaceUrl && (
@@ -191,6 +198,9 @@ export function LoyaltyCard() {
               </Button>
             )}
           </div>
+          <Button asChild variant="outline" className="w-full mt-3">
+            <Link href="/rewards"><Gift className="w-4 h-4 mr-2" />Beneficios en comercios aliados</Link>
+          </Button>
         </Card>
       </motion.div>
 
@@ -203,7 +213,7 @@ export function LoyaltyCard() {
               Redimir puntos
             </DialogTitle>
             <DialogDescription>
-              Convierte tus puntos en descuento para tu próxima carga
+              Convierte tus puntos en saldo de billetera para usar en tus cargas. Los puntos reservados en comercios no están disponibles aquí.
             </DialogDescription>
           </DialogHeader>
 
@@ -242,8 +252,14 @@ export function LoyaltyCard() {
               </Button>
               <Button
                 className="flex-1"
-                disabled={redeemMutation.isPending || redeemAmount > points}
-                onClick={() => redeemMutation.mutate({ points: redeemAmount })}
+                disabled={redeemMutation.isPending || redeemAmount > points || redeemAmount < minRedeem}
+                onClick={() => {
+                  if (redeemMutation.isPending) return;
+                  if (!redemptionAttempt.current || redemptionAttempt.current.points !== redeemAmount) {
+                    redemptionAttempt.current = { points: redeemAmount, key: crypto.randomUUID() };
+                  }
+                  redeemMutation.mutate({ points: redeemAmount, idempotencyKey: redemptionAttempt.current.key });
+                }}
                 style={{ background: "linear-gradient(135deg, #059669, #10b981)" }}
               >
                 {redeemMutation.isPending ? "Procesando..." : "Confirmar"}
