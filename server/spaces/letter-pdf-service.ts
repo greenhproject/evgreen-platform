@@ -3,10 +3,11 @@
  * Genera un PDF profesional como constancia legal de la firma digital
  * con todos los datos del firmante, fecha/hora, IP y user-agent.
  */
-import jsPDF from "jspdf";
-import "jspdf-autotable";
+import { createHash } from "node:crypto";
+import { jsPDF } from "jspdf";
+import { autoTable } from "jspdf-autotable";
 
-interface LetterPdfData {
+export interface LetterPdfData {
   // Datos del espacio
   spaceName: string;
   spaceType: string;
@@ -128,7 +129,7 @@ export function generateSignedLetterPdf(data: LetterPdfData): Buffer {
     ["Código de postulación", data.code],
   ];
 
-  (doc as any).autoTable({
+  autoTable(doc, {
     startY: y,
     head: [],
     body: spaceData,
@@ -159,7 +160,7 @@ export function generateSignedLetterPdf(data: LetterPdfData): Buffer {
     ["Teléfono", data.submitterPhone || "No proporcionado"],
   ];
 
-  (doc as any).autoTable({
+  autoTable(doc, {
     startY: y,
     head: [],
     body: submitterData,
@@ -368,6 +369,126 @@ export function generateSignedLetterPdf(data: LetterPdfData): Buffer {
   return Buffer.from(arrayBuffer);
 }
 
+/**
+ * Copia de la evidencia conservada, no reconstrucción del documento original.
+ * No acepta de nuevo, no reproduce cláusulas sin snapshot y no persiste nada.
+ * signedAt debe venir del registro histórico, nunca de la fecha de descarga.
+ */
+export function generateLetterAcceptanceEvidencePdf(data: Pick<LetterPdfData,
+  "code" | "signerName" | "signerDocument" | "signerIp" | "signerUserAgent" | "signedAt"
+>, issuedAt = new Date()): Buffer {
+  if (!(data.signedAt instanceof Date) || !Number.isFinite(data.signedAt.getTime())) {
+    throw new Error("La fecha de aceptación conservada no es válida.");
+  }
+  if (!(issuedAt instanceof Date) || !Number.isFinite(issuedAt.getTime())) {
+    throw new Error("La fecha de emisión de la copia no es válida.");
+  }
+
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "letter" });
+  doc.setProperties({ title: "Copia de constancia de aceptación", author: "EVGreen" });
+  doc.setCreationDate(issuedAt);
+  const width = doc.internal.pageSize.getWidth();
+  const height = doc.internal.pageSize.getHeight();
+  const margin = 20;
+  const contentWidth = width - margin * 2;
+  const recorded = (value: string) => value?.trim() ? value : "No registrado";
+  const bogota = (value: Date) => new Intl.DateTimeFormat("es-CO", {
+    day: "2-digit", month: "2-digit", year: "numeric",
+    hour: "2-digit", minute: "2-digit", second: "2-digit",
+    hourCycle: "h23", timeZone: "America/Bogota",
+  }).format(value);
+
+  doc.setFillColor(16, 185, 129);
+  doc.rect(0, 0, width, 34, "F");
+  doc.setFillColor(5, 150, 105);
+  doc.rect(0, 32, width, 3, "F");
+  doc.setTextColor(255, 255, 255);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(26);
+  doc.text("EVGreen", margin, 18);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  doc.text("Green House Project S.A.S. | NIT: 901.856.696-1", margin, 26);
+
+  doc.setTextColor(30, 41, 59);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(17);
+  doc.text("Copia de constancia de aceptación", margin, 49);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(10);
+  doc.setTextColor(100, 116, 139);
+  doc.text("Carta de intención | Registro de aceptación conservado", margin, 57);
+
+  const notice = "Emitida desde el registro de firma conservado; no reemplaza el PDF original.";
+  const noticeLines = doc.splitTextToSize(notice, contentWidth - 12);
+  const noticeHeight = noticeLines.length * 4.5 + 10;
+  doc.setFillColor(236, 253, 245);
+  doc.roundedRect(margin, 65, contentWidth, noticeHeight, 2, 2, "F");
+  doc.setTextColor(6, 95, 70);
+  doc.text(noticeLines, margin + 6, 72);
+
+  let y = 65 + noticeHeight + 11;
+  y = drawSectionTitle(doc, "ACEPTACIÓN REGISTRADA", margin, y, contentWidth);
+  autoTable(doc, {
+    startY: y,
+    body: [
+      ["Código del espacio", recorded(data.code)],
+      ["Firmante registrado", recorded(data.signerName)],
+      ["Documento registrado", recorded(data.signerDocument)],
+      ["Aceptación original · Bogotá", `${bogota(data.signedAt)} (America/Bogota)`],
+      ["Aceptación original · UTC", data.signedAt.toISOString()],
+      ["IP registrada", recorded(data.signerIp)],
+      ["Navegador registrado (User-Agent)", recorded(data.signerUserAgent)],
+    ],
+    theme: "plain",
+    margin: { left: margin, right: margin, bottom: 26 },
+    styles: { font: "helvetica", fontSize: 9, cellPadding: 3, overflow: "linebreak", textColor: [30, 41, 59] },
+    columnStyles: { 0: { cellWidth: 64, fontStyle: "bold", textColor: [71, 85, 105] } },
+    alternateRowStyles: { fillColor: [248, 250, 252] },
+  });
+  y = (doc as any).lastAutoTable.finalY + 12;
+
+  const closingRows = [
+    ["Emisión de esta copia · Bogotá", `${bogota(issuedAt)} (America/Bogota)`],
+    ["Emisión de esta copia · UTC", issuedAt.toISOString()],
+  ];
+  autoTable(doc, {
+    startY: y,
+    body: closingRows,
+    theme: "plain",
+    margin: { left: margin, right: margin, bottom: 26 },
+    styles: { font: "helvetica", fontSize: 8, cellPadding: 2.5, textColor: [100, 116, 139] },
+    columnStyles: { 0: { cellWidth: 64 } },
+  });
+  y = (doc as any).lastAutoTable.finalY + 8;
+  const explanation = doc.splitTextToSize(
+    "Esta copia reproduce los datos de aceptación conservados, no el contenido de la carta original. Su emisión no constituye una nueva firma ni modifica la aceptación registrada.",
+    contentWidth,
+  );
+  if (y + explanation.length * 4 > height - 25) {
+    doc.addPage();
+    y = 24;
+  }
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(100, 116, 139);
+  doc.text(explanation, margin, y);
+
+  const pages = doc.getNumberOfPages();
+  for (let page = 1; page <= pages; page++) {
+    doc.setPage(page);
+    doc.setDrawColor(16, 185, 129);
+    doc.setLineWidth(0.5);
+    doc.line(margin, height - 18, width - margin, height - 18);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7);
+    doc.setTextColor(100, 116, 139);
+    doc.text("EVGreen | Copia de constancia de aceptación", margin, height - 12);
+    doc.text(`${page} / ${pages}`, width - margin, height - 12, { align: "right" });
+  }
+  return Buffer.from(doc.output("arraybuffer"));
+}
+
 // ============================================================
 // HELPERS
 // ============================================================
@@ -388,12 +509,7 @@ function drawSectionTitle(doc: jsPDF, title: string, x: number, y: number, width
   return y + 12;
 }
 
-/**
- * Hash simple para verificación de integridad.
- * En producción se usaría crypto.createHash('sha256'), pero jsPDF
- * corre en contexto server donde crypto está disponible.
- */
+/** Huella de los datos de firma usados por el formato existente. */
 function simpleHash(input: string): string {
-  const crypto = require("crypto");
-  return crypto.createHash("sha256").update(input).digest("hex");
+  return createHash("sha256").update(input).digest("hex");
 }

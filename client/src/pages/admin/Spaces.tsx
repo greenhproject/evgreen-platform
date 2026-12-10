@@ -41,6 +41,7 @@ import {
 } from "@shared/gestor-commission";
 import { getPhotoTypeLabel } from "@shared/photo-type-labels";
 import { humanizeSpaceError } from "@shared/space-save-errors";
+import { hasRecordedLetterSignature } from "@shared/letter-signature-record";
 import { removePendingSpacePhoto, setPendingSpacePhotoCover } from "./space-photo-selection";
 import {
   MapPin, Search, Filter, Eye, Zap, Star, Send, Globe, Brain,
@@ -2066,7 +2067,7 @@ function SpaceDetailDialog({
           </DialogHeader>
 
           <div data-slot="space-detail-body" className="min-h-0 flex-1 overflow-y-auto overscroll-contain space-y-4 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:space-y-6 sm:px-6 sm:pt-4 sm:pb-6">
-            <SignedLetterDownload spaceId={id} acceptedAt={space.letterAcceptedAt} hasStoredPdf={Boolean(space.signedLetterPdfKey)} />
+            <SignedLetterDownload spaceId={id} acceptedAt={space.letterAcceptedAt} hasStoredPdf={Boolean(space.signedLetterPdfKey)} hasRecordedSignature={hasRecordedLetterSignature(space)} />
             {/* Action buttons - two rows for mobile visibility */}
             <div className="flex flex-col gap-2">
             {/* Row 1: Status-specific actions */}

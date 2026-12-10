@@ -37,11 +37,24 @@ describe("Carta firmada: estados visibles sin emitir ni cambiar el expediente", 
     expect(html).not.toContain("href=");
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
-  it("explica una firma aceptada sin archivo y no genera un sustituto", () => {
+  it("habilita la constancia cuando la firma está guardada aunque no exista archivo", () => {
+    const html = renderToStaticMarkup(createElement(SignedLetterDownload, { spaceId: 20, acceptedAt: "2026-11-25 14:38:38", hasStoredPdf: false, hasRecordedSignature: true }));
+    expect(html).toContain("Descargar carta firmada");
+    expect(html).not.toContain('disabled=""');
+    expect(html).toContain("fecha original de aceptación");
+    expect(html).toContain("El PDF original no se guardó");
+    expect(html).toContain("sin modificar la aceptación");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+  it("no ofrece una constancia sin aceptación aunque existan otros datos", () => {
+    expect(renderToStaticMarkup(createElement(SignedLetterDownload, { spaceId: 20, acceptedAt: null, hasStoredPdf: false, hasRecordedSignature: true }))).toBe("");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+  it("explica que la firma está incompleta sin inventar un documento", () => {
     const html = renderToStaticMarkup(createElement(SignedLetterDownload, { spaceId: 20, acceptedAt: "2026-11-25T14:38:38Z", hasStoredPdf: false }));
     expect(html).toContain('disabled=""');
-    expect(html).toContain("no conserva un PDF firmado");
-    expect(html).toContain("ni se generará otro documento automáticamente");
+    expect(html).toContain("datos de firma suficientes");
+    expect(html).toContain("Solicita la revisión del expediente");
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 });
