@@ -35,6 +35,53 @@ describe("escenario financiero de prospecto", () => {
     })).toThrow("requiere ampliación eléctrica");
   });
 
+  it.each([undefined, "", "corta"])(
+    "acepta CAPEX confirmado aunque la nota técnica sea %s",
+    (technicalConditionNote) => {
+      const technicalCondition = resolveProspectoTechnicalCondition({
+        totalPowerKw: 240,
+        transformerCapacityKva: 112,
+        electricalViability: "requires_upgrade",
+      });
+
+      expect(() => assertProspectoFinancialScenarioIsDocumented({
+        technicalCondition,
+        capexIncludesGridUpgrade: true,
+        technicalConditionNote,
+      })).not.toThrow();
+    },
+  );
+
+  it.each([undefined, "nota técnica existente"])(
+    "rechaza CAPEX no confirmado con o sin nota técnica (%s)",
+    (technicalConditionNote) => {
+      const technicalCondition = resolveProspectoTechnicalCondition({
+        totalPowerKw: 240,
+        transformerCapacityKva: 112,
+        electricalViability: "requires_upgrade",
+      });
+
+      expect(() => assertProspectoFinancialScenarioIsDocumented({
+        technicalCondition,
+        capexIncludesGridUpgrade: false,
+        technicalConditionNote,
+      })).toThrow("requiere ampliación eléctrica");
+    },
+  );
+
+  it("rechaza potencias menores de 120 kW aun con CAPEX confirmado", () => {
+    const technicalCondition = resolveProspectoTechnicalCondition({
+      totalPowerKw: 119,
+      transformerCapacityKva: 500,
+      electricalViability: "viable",
+    });
+
+    expect(() => assertProspectoFinancialScenarioIsDocumented({
+      technicalCondition,
+      capexIncludesGridUpgrade: true,
+    })).toThrow("solo proyecta cargadores rápidos DC desde 120 kW");
+  });
+
   it("usa los costos y el waterfall canónico para que los tres escenarios cambien en la dirección correcta", () => {
     const { projection } = buildProspectoFinancialScenario({
       ...baseInput,

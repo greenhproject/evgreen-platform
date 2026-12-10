@@ -1570,14 +1570,12 @@ function SpaceDetailDialog({
     energyCostPerKwhCop: number | undefined;
     fixedMonthlyExpensesCop: number | undefined;
     capexIncludesGridUpgrade: boolean;
-    technicalConditionNote: string;
   }>({
     installedPowerKw: undefined as number | undefined,
     tarifaKwhCop: 1800,
     energyCostPerKwhCop: 850,
     fixedMonthlyExpensesCop: 0,
     capexIncludesGridUpgrade: false,
-    technicalConditionNote: "",
   });
   const [editDistributionDraft, setEditDistributionDraft] = useState<CommercialDistributionDraft>(() => commercialDistributionToDraft(suggestedCommercialDistribution()));
   const [publishDistributionDraft, setPublishDistributionDraft] = useState<CommercialDistributionDraft>(() => commercialDistributionToDraft(suggestedCommercialDistribution()));
@@ -1748,8 +1746,8 @@ function SpaceDetailDialog({
     || space.electricalViability === "requires_upgrade"
     || space.electricalViability === "not_viable"
     || (transformerCapacityKva > 0 && requestedProspectoPowerKw > transformerCapacityKva);
-  const prospectoTechnicalReady = !prospectoRequiresGridUpgrade
-    || (dcInfrastructure.meetsDcMinimum && prospectoConfig.capexIncludesGridUpgrade && prospectoConfig.technicalConditionNote.trim().length >= 10);
+  const prospectoTechnicalReady = dcInfrastructure.meetsDcMinimum
+    && (!prospectoRequiresGridUpgrade || prospectoConfig.capexIncludesGridUpgrade);
 
   const handleOpenProspectoDialog = () => {
     setProspectoDistributionDraft(commercialDistributionToDraft(savedDistribution));
@@ -1759,7 +1757,6 @@ function SpaceDetailDialog({
       energyCostPerKwhCop: Number(calculatorParams?.costoEnergiaRed ?? 850),
       fixedMonthlyExpensesCop: 0,
       capexIncludesGridUpgrade: false,
-      technicalConditionNote: "",
     });
     setShowProspectoDialog(true);
   };
@@ -3665,14 +3662,14 @@ function SpaceDetailDialog({
 
       {/* ===== MODAL PROSPECTO DE INVERSIÓN ===== */}
       <Dialog open={showProspectoDialog} onOpenChange={(open) => { if (!isPreparingProspecto) setShowProspectoDialog(open); }}>
-        <DialogContent className="!inset-0 !top-0 !left-0 !h-[100dvh] !w-screen !max-h-none !max-w-none !translate-x-0 !translate-y-0 !rounded-none overflow-y-auto overscroll-contain border-[#1f2937] bg-[#111827] p-3 text-white sm:!top-1/2 sm:!left-1/2 sm:!h-auto sm:!max-h-[90dvh] sm:!w-[calc(100vw-1rem)] sm:!max-w-2xl sm:!translate-x-[-50%] sm:!translate-y-[-50%] sm:rounded-lg sm:p-6">
-          <DialogHeader className="sticky top-0 z-10 -mx-3 -mt-3 border-b border-[#1f2937] bg-[#111827] px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] pr-14 sm:static sm:m-0 sm:border-0 sm:bg-transparent sm:p-0 sm:pr-0">
+        <DialogContent className="!inset-0 !top-0 !left-0 !h-[100dvh] !w-screen !max-h-none !max-w-none !translate-x-0 !translate-y-0 !rounded-none flex flex-col overflow-hidden border-[#1f2937] bg-[#111827] p-3 text-white sm:!top-1/2 sm:!left-1/2 sm:!h-auto sm:!max-h-[90dvh] sm:!w-[calc(100vw-1rem)] sm:!max-w-2xl sm:!translate-x-[-50%] sm:!translate-y-[-50%] sm:rounded-lg sm:p-6">
+          <DialogHeader className="shrink-0 border-b border-[#1f2937] pb-3 pt-[env(safe-area-inset-top)] pr-8 sm:border-0 sm:pt-0">
             <DialogTitle className="text-white flex items-center gap-2">
               <FileDown className="w-5 h-5 text-emerald-400" />
               Generar Prospecto de Inversión
             </DialogTitle>
           </DialogHeader>
-          <div className="space-y-4 py-2">
+          <div data-slot="prospecto-body" className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain py-2 pr-1">
             <p className="text-gray-400 text-sm leading-relaxed">
               El prospecto usa la tarifa, costo de energía y eficiencia vigentes de la plataforma. ROI y payback se calculan desde el waterfall; no se ingresan manualmente.
             </p>
@@ -3759,16 +3756,10 @@ function SpaceDetailDialog({
                   />
                   <span>Confirmo que la inversión total contempla la ampliación de red requerida o que existe soporte técnico y presupuestal vigente.</span>
                 </label>
-                <Textarea
-                  value={prospectoConfig.technicalConditionNote}
-                  onChange={e => setProspectoConfig(c => ({ ...c, technicalConditionNote: e.target.value }))}
-                  placeholder="Soporte técnico, alcance de la ampliación y/o referencia del presupuesto. Mínimo 10 caracteres."
-                  className="min-h-[84px] bg-[#111827] border-amber-400/30 text-white placeholder:text-gray-600 text-sm"
-                />
               </div>
             )}
           </div>
-          <DialogFooter className="sticky bottom-0 z-10 -mx-3 -mb-3 border-t border-[#1f2937] bg-[#111827] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:static sm:m-0 sm:border-0 sm:bg-transparent sm:p-0">
+          <DialogFooter className="shrink-0 border-t border-[#1f2937] pb-[env(safe-area-inset-bottom)] pt-3 sm:border-0 sm:p-0">
             <Button variant="outline" disabled={isPreparingProspecto} onClick={() => setShowProspectoDialog(false)} className="w-full border-[#374151] text-gray-300 sm:w-auto">
               Cancelar
             </Button>
@@ -3797,7 +3788,6 @@ function SpaceDetailDialog({
                       energyCostPerKwhCop: prospectoConfig.energyCostPerKwhCop,
                       fixedMonthlyExpensesCop: prospectoConfig.fixedMonthlyExpensesCop ?? 0,
                       capexIncludesGridUpgrade: prospectoConfig.capexIncludesGridUpgrade,
-                      technicalConditionNote: prospectoConfig.technicalConditionNote.trim() || undefined,
                     }),
                   });
                   if (result.pdfUrl) {

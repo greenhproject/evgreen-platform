@@ -99,6 +99,31 @@ describe('reparto de Espacios: endpoints reales con BD aislada mockeada', () => 
     expect(mocks.allyPdf.mock.calls[0][0].allySharePercent).toBe(0);
     expect(mocks.investorPdf.mock.calls[0][0].platformSharePercent).toBe(0);
   });
+  it.each([undefined, '', 'OK'])('genera prospecto con solo confirmar CAPEX y nota opcional %s', async (technicalConditionNote) => {
+    const state = memoryDb({ transformerCapacityKva: '112', electricalViability: 'requires_upgrade' });
+    mocks.getDb.mockResolvedValue(state.db);
+    await expect(spacesRouter.createCaller(context()).generateProspectoPdf({ submissionId: 18, capexIncludesGridUpgrade: true, technicalConditionNote })).resolves.toMatchObject({ pdfUrl: 'https://example.invalid/mock.pdf' });
+    expect(mocks.investorPdf).toHaveBeenCalledWith(expect.objectContaining({ capexIncludesGridUpgrade: true, technicalCondition: expect.objectContaining({ requiresGridUpgrade: true }), technicalConditionNote: technicalConditionNote || undefined }));
+    expect(state.writes).toHaveLength(0);
+  });
+  it('conserva la nota estructurada del transformador sin pedir argumentación', async () => {
+    const state = memoryDb({ transformerCapacityKva: '112', technicalNotes: JSON.stringify({ requiresNewTransformer: true, proposedTransformerKva: 300 }) });
+    mocks.getDb.mockResolvedValue(state.db);
+    await spacesRouter.createCaller(context()).generateProspectoPdf({ submissionId: 18, capexIncludesGridUpgrade: true });
+    expect(mocks.investorPdf.mock.calls[0][0].technicalConditionNote).toContain('300 kVA, sujeto a diseño definitivo');
+    expect(state.writes).toHaveLength(0);
+  });
+  it.each([
+    { capexIncludesGridUpgrade: false, installedPowerKw: 240 },
+    { capexIncludesGridUpgrade: true, installedPowerKw: 119 },
+  ])('mantiene bloqueo técnico antes de generar o almacenar PDF: %j', async (input) => {
+    const state = memoryDb({ transformerCapacityKva: '112' });
+    mocks.getDb.mockResolvedValue(state.db);
+    await expect(spacesRouter.createCaller(context()).generateProspectoPdf({ submissionId: 18, ...input })).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+    expect(mocks.investorPdf).not.toHaveBeenCalled();
+    expect(mocks.put).not.toHaveBeenCalled();
+    expect(state.writes).toHaveLength(0);
+  });
   it('valida rangos, precisión y pareja antes de acceder a la BD', async () => {
     const caller = spacesRouter.createCaller(context());
     await expect(caller.admin.updateSpace({ id: 18, allySharePercent: 10 })).rejects.toMatchObject({ code: 'BAD_REQUEST' });

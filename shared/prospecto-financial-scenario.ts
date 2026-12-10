@@ -78,9 +78,6 @@ export function assertProspectoFinancialScenarioIsDocumented(input: {
   if (!input.capexIncludesGridUpgrade) {
     throw new Error("Este escenario requiere ampliación eléctrica. Confirma que el CAPEX total la incluye antes de presentar ROI y payback.");
   }
-  if ((input.technicalConditionNote || "").trim().length < 10) {
-    throw new Error("Documenta la condición técnica y el soporte de la ampliación eléctrica (mínimo 10 caracteres).");
-  }
 }
 
 export function buildProspectoFinancialScenario(input: ProspectoFinancialScenarioInput): {
