@@ -10,6 +10,7 @@ import { crowdfundingProjects, spacePhotoHistory, spacePhotos, spaceSubmissions 
 import { eq } from "drizzle-orm";
 import { cleanupSpaceQaFixtures } from "./test-space-fixture-cleanup";
 import { describeDatabaseIntegration } from "../testing/database-mutation-guard";
+import { SPACE_LETTER_VERSION } from "../../shared/space-letter-content";
 
 const describe = describeDatabaseIntegration;
 
@@ -414,6 +415,7 @@ describe("spaces.acceptLetter", () => {
         token: "invalid-token-that-does-not-exist",
         signerName: "Test Signer",
         signerDocument: "1234567890",
+        documentVersion: SPACE_LETTER_VERSION,
       })
     ).rejects.toThrow("Token de carta de intención inválido");
   });
@@ -530,7 +532,7 @@ describe("rotación administrativa de enlaces de carta", () => {
     expect(persisted.letterToken).toBe(rotation.acceptUrl.split("/").pop());
     expect(persisted.letterToken).not.toBe(previousToken);
 
-    await expect(publicCaller.spaces.acceptLetter({ token: previousToken, signerName: "Persona Prueba", signerDocument: "123456789" }))
+    await expect(publicCaller.spaces.acceptLetter({ token: previousToken, signerName: "Persona Prueba", signerDocument: "123456789", documentVersion: SPACE_LETTER_VERSION }))
       .rejects.toThrow("Token de carta de intención inválido o expirado");
   });
 });

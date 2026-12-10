@@ -44,14 +44,14 @@ export function SignedLetterDownload({ spaceId, acceptedAt, hasStoredPdf, hasRec
           <p className="text-sm font-medium text-emerald-200">Carta de intención firmada</p>
           <p className="mt-1 text-xs text-gray-400">{hasStoredPdf
             ? "PDF original conservado, con sus datos de firma. No se vuelve a emitir."
-            : "Descarga la constancia con el firmante y la fecha original de aceptación. No necesitas volver a firmar."}</p>
+            : "Descarga la carta completa, la autorización de estudios técnicos y sus datos de firma, con la fecha original de aceptación."}</p>
         </div>
         <Button type="button" size="sm" onClick={handleDownload} disabled={busy || unavailable} aria-busy={busy} className="h-auto min-h-10 w-full shrink-0 whitespace-normal bg-emerald-600 px-3 py-2 text-xs text-white hover:bg-emerald-700 sm:w-auto">
           {busy ? <Loader2 className="mr-2 h-4 w-4 shrink-0 animate-spin" /> : <Download className="mr-2 h-4 w-4 shrink-0" />}
           {busy ? "Descargando carta…" : "Descargar carta firmada"}
         </Button>
       </div>
-      {!hasStoredPdf && hasRecordedSignature && <p role="status" className="mt-2 text-xs text-gray-400">El PDF original no se guardó. Se emitirá una copia de constancia desde el registro de firma conservado, sin modificar la aceptación.</p>}
+      {!hasStoredPdf && hasRecordedSignature && <p role="status" className="mt-2 text-xs text-gray-400">El PDF original no se guardó. La carta completa se entrega como copia reconstruida desde el texto estándar y la firma registrada, sin modificar la aceptación.</p>}
       {unavailable && <p role="status" className="mt-2 flex items-start gap-2 text-xs text-amber-200"><AlertTriangle className="h-4 w-4 shrink-0" />No hay un PDF original ni datos de firma suficientes para emitir una constancia. Solicita la revisión del expediente.</p>}
       {error && <p role="alert" className="mt-2 text-xs text-red-300">{error} Puedes reintentar con el botón de descarga.</p>}
     </section>

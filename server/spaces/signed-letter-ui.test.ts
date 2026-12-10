@@ -37,10 +37,13 @@ describe("Carta firmada: estados visibles sin emitir ni cambiar el expediente", 
     expect(html).not.toContain("href=");
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
-  it("habilita la constancia cuando la firma está guardada aunque no exista archivo", () => {
+  it("habilita la carta completa cuando la firma está guardada aunque no exista archivo", () => {
     const html = renderToStaticMarkup(createElement(SignedLetterDownload, { spaceId: 20, acceptedAt: "2026-11-25 14:38:38", hasStoredPdf: false, hasRecordedSignature: true }));
     expect(html).toContain("Descargar carta firmada");
     expect(html).not.toContain('disabled=""');
+    expect(html).toContain("carta completa");
+    expect(html).toContain("autorización de estudios técnicos");
+    expect(html).toContain("copia reconstruida");
     expect(html).toContain("fecha original de aceptación");
     expect(html).toContain("El PDF original no se guardó");
     expect(html).toContain("sin modificar la aceptación");
