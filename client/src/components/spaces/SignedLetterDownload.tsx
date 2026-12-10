@@ -51,7 +51,6 @@ export function SignedLetterDownload({ spaceId, acceptedAt, hasStoredPdf, hasRec
           {busy ? "Descargando carta…" : "Descargar carta firmada"}
         </Button>
       </div>
-      {!hasStoredPdf && hasRecordedSignature && <p role="status" className="mt-2 text-xs text-gray-400">El PDF original no se guardó. La carta completa se entrega como copia reconstruida desde el texto estándar y la firma registrada, sin modificar la aceptación.</p>}
       {unavailable && <p role="status" className="mt-2 flex items-start gap-2 text-xs text-amber-200"><AlertTriangle className="h-4 w-4 shrink-0" />No hay un PDF original ni datos de firma suficientes para emitir una constancia. Solicita la revisión del expediente.</p>}
       {error && <p role="alert" className="mt-2 text-xs text-red-300">{error} Puedes reintentar con el botón de descarga.</p>}
     </section>

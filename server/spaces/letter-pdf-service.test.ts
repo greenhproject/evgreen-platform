@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { inflateSync } from "node:zlib";
-import { PDFDict, PDFDocument, PDFName, PDFRawStream } from "pdf-lib";
+import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import {
   SPACE_LETTER_VERSION,
@@ -80,6 +80,17 @@ function assertNoExtraPowers(contents: string): void {
   ]) expect(contents.toLowerCase()).not.toContain(forbidden.toLowerCase());
 }
 
+function assertNoHistoricalWarnings(contents: string): void {
+  expect(contents).not.toContain(SPACE_LETTER_RECONSTRUCTION_NOTICE);
+  for (const forbidden of [
+    "copia reconstruida", "carta reconstruida", "no constituye una nueva", "no genera una nueva",
+    "no es una nueva aceptación", "nueva firma", "nueva aceptación", "no modifica",
+    "no reemplaza el PDF original", "no se dispone", "huella original", "SHA-256",
+    "no constituyen un snapshot", "Emisión de esta copia", "Emisión de la copia",
+    "Registro conservado y contexto",
+  ]) expect(contents.toLowerCase()).not.toContain(forbidden.toLowerCase());
+}
+
 /** Inspección del PDF real, no mocks de dibujo: texto y coordenadas de Poppler. */
 async function assertLayout(pdf: Buffer, expectedPages?: number): Promise<void> {
   const loaded = await PDFDocument.load(pdf);
@@ -117,6 +128,11 @@ async function assertLayout(pdf: Buffer, expectedPages?: number): Promise<void> 
       return stream instanceof PDFRawStream && stream.dict.get(PDFName.of("Subtype"))?.toString() === "/Image";
     });
     expect(images.length).toBeGreaterThanOrEqual(2);
+    // El primer XObject es el logo EVGreen horizontal oficial (7320 × 2645), reducido proporcionalmente.
+    const evgreenImage = loaded.context.lookup(images[0][1]) as PDFRawStream;
+    const imageWidth = evgreenImage.dict.lookup(PDFName.of("Width"), PDFNumber).asNumber();
+    const imageHeight = evgreenImage.dict.lookup(PDFName.of("Height"), PDFNumber).asNumber();
+    expect(imageWidth / imageHeight).toBeCloseTo(7320 / 2645, 2);
     const content = loaded.context.lookup(pdfPage.node.get(PDFName.of("Contents"))!);
     expect(content).toBeInstanceOf(PDFRawStream);
     const stream = content as PDFRawStream;
@@ -124,6 +140,10 @@ async function assertLayout(pdf: Buffer, expectedPages?: number): Promise<void> 
     const instructions = (stream.dict.get(PDFName.of("Filter"))?.toString() === "/FlateDecode"
       ? inflateSync(bytes) : Buffer.from(bytes)).toString("latin1");
     for (const [name] of images.slice(0, 2)) expect(instructions).toContain(`${name.toString()} Do`);
+    const evgreenPlacement = instructions.match(new RegExp(`([\\d.-]+) 0 0 ([\\d.-]+) ([\\d.-]+) ([\\d.-]+) cm\\s+${images[0][0].toString()} Do`));
+    expect(evgreenPlacement).not.toBeNull();
+    expect(Number(evgreenPlacement![1])).toBeCloseTo(49 * 72 / 25.4, 2);
+    expect(Number(evgreenPlacement![1]) / Number(evgreenPlacement![2])).toBeCloseTo(7320 / 2645, 2);
   }
 }
 
@@ -167,42 +187,56 @@ describe("PDF íntegro de carta y aceptación histórica, sin BD, storage ni red
     expect(contents).not.toContain("Huella del PDF");
   });
 
-  it("reconstruye carta completa, señala límites históricos y separa fecha de copia y aceptación", async () => {
+  it("genera la carta completa histórica sin avisos y separa la generación de la aceptación original", async () => {
     const original = structuredClone(sample);
     const pdf = generateCompleteRecordedLetterPdf(sample, issuedAt);
     const contents = text(pdf);
     assertFullTerms(contents);
-    expect(contents).toContain(SPACE_LETTER_RECONSTRUCTION_NOTICE);
-    expect(contents).toContain("Copia reconstruida");
+    assertNoHistoricalWarnings(contents);
     expect(contents).toContain(`Texto de referencia: ${SPACE_LETTER_VERSION}`);
-    expect(contents).toContain("Fórmula de aceptación del texto de referencia (no es una nueva aceptación):");
-    expect(contents).toContain("Aceptación original · Bogotá: 18/08/2026, 11:00:00");
+    expect(contents).not.toContain(`Versión del texto: ${SPACE_LETTER_VERSION}`);
+    expect(contents).toContain("Fórmula de aceptación:");
+    expect(contents).toContain("Aceptación original · Bogotá: 18/08/2026, 11:00:00 (America/Bogota, UTC-05:00)");
     expect(contents).toContain(`Aceptación original · UTC: ${sample.signedAt.toISOString()}`);
-    expect(contents).toContain("Emisión de esta copia · Bogotá: 10/12/2026, 11:45:00");
-    expect(contents).toContain(`Emisión de esta copia · UTC: ${issuedAt.toISOString()}`);
-    expect(contents).toContain("no constituye una nueva firma ni modifica la aceptación registrada");
-    expect(contents).toContain("Datos actuales del expediente");
-    expect(contents).toContain("no constituyen un snapshot histórico del momento de aceptación");
-    expect(contents).toContain(sample.spaceName);
-    expect(contents).toContain(sample.address);
+    expect(contents).not.toContain(`Aceptación original · UTC: ${issuedAt.toISOString()}`);
+    expect(contents).toContain("Generación del documento");
+    expect(contents).toContain("Fecha de generación del documento · Bogotá: 10/12/2026, 11:45:00 (America/Bogota, UTC-05:00)");
+    expect(contents).toContain(`Fecha de generación del documento · UTC: ${issuedAt.toISOString()}`);
+    expect(contents).toContain("Datos del espacio · Expediente actual");
+    expect(contents).not.toContain("Datos del espacio postulado");
+    for (const value of Object.values(sample)) {
+      if (typeof value === "string") expect(contents).toContain(value);
+    }
     expect(contents).not.toContain(originalDataHash());
-    expect(contents).not.toContain("SHA-256");
     assertNoExtraPowers(contents);
     const loaded = await PDFDocument.load(pdf);
     expect(loaded.getCreationDate()?.toISOString()).toBe(issuedAt.toISOString());
-    expect(loaded.getSubject()).toContain("Copia reconstruida");
+    expect(loaded.getTitle()).toBe(SPACE_LETTER_TITLE);
+    expect(loaded.getAuthor()).toBe("Green House Project");
+    expect(loaded.getSubject()).toBe(`Carta completa desde aceptación registrada | Referencia del texto ${SPACE_LETTER_VERSION}`);
+    expect(loaded.getKeywords()).not.toMatch(/reconstruida|original|firmad[ao]/i);
     expect(sample).toEqual(original);
     await assertLayout(pdf, 2);
   });
 
-  it("deja el aviso histórico largo en el anexo, con marca visible desde la primera página", () => {
+  it("mantiene título, fórmula, anexo y pies históricos limpios en todas las páginas", () => {
     const pdf = generateCompleteRecordedLetterPdf(sample, issuedAt);
     const first = extracted(pdf, ["-f", "1", "-l", "1"]).replace(/\s+/g, " ");
     const annex = extracted(pdf, ["-f", "2"]).replace(/\s+/g, " ");
-    expect(first).toContain("Copia reconstruida");
+    expect(first).toContain(SPACE_LETTER_TITLE);
+    expect(first).toContain(`Texto de referencia: ${SPACE_LETTER_VERSION}`);
+    expect(first).toContain(`Fórmula de aceptación: ${SPACE_LETTER_ACCEPTANCE}`);
     expect(first).toContain(SPACE_LETTER_ACCEPTANCE);
-    expect(first).not.toContain(SPACE_LETTER_RECONSTRUCTION_NOTICE);
-    expect(annex).toContain(SPACE_LETTER_RECONSTRUCTION_NOTICE);
+    expect(annex).toContain("Carta de intención | Continuación");
+    expect(annex).toContain("Anexo · Datos de la aceptación");
+    expect(annex).toContain("Aceptación electrónica registrada");
+    for (const page of [first, annex]) assertNoHistoricalWarnings(page);
+    const pages = [...extracted(pdf, ["-bbox"]).matchAll(/<page width="[\d.]+" height="[\d.]+">([\s\S]*?)<\/page>/g)];
+    for (const [index, page] of pages.entries()) {
+      const footer = [...page[1].matchAll(/<word xMin="[\d.-]+" yMin="([\d.-]+)" xMax="[\d.-]+" yMax="[\d.-]+">([^<]*)<\/word>/g)]
+        .filter(word => Number(word[1]) > 740).map(word => word[2]).join(" ");
+      expect(footer).toBe(`EVGreen | Green House Project | NIT 901.447.678-0 Página ${index + 1} de ${pages.length}`);
+    }
   });
 
   it.each(["signed", "reconstructed"] as const)("conserva nombres, dirección y navegador largos en %s sin recortar ni invadir márgenes", async mode => {
@@ -234,11 +268,12 @@ describe("PDF íntegro de carta y aceptación histórica, sin BD, storage ni red
     await assertLayout(pdf);
   });
 
-  it("mantiene tres páginas de copia reconstruida para un UA extenso habitual", async () => {
+  it("pagina la carta histórica con UA extenso habitual sin avisos ni hojas vacías", async () => {
     const signerUserAgent = "Browser original / " + "detail ".repeat(100) + "END-OF-RECORDED-AGENT";
     const pdf = generateCompleteRecordedLetterPdf({ ...sample, signerUserAgent }, issuedAt);
     expect(text(pdf)).toContain(signerUserAgent);
-    await assertLayout(pdf, 3);
+    assertNoHistoricalWarnings(text(pdf));
+    await assertLayout(pdf);
   });
 
   it.each([
