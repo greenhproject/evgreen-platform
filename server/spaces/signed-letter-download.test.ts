@@ -22,7 +22,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("../db", () => ({ getDb: mocks.getDb, getPlatformSettings: mocks.settings }));
 vi.mock("../storage", () => ({ storageGet: mocks.storageGet, storagePut: mocks.storagePut }));
-vi.mock("./letter-pdf-service", () => ({ generateSignedLetterPdf: mocks.signedPdf, generateLetterAcceptanceEvidencePdf: mocks.evidencePdf }));
+vi.mock("./letter-pdf-service", () => ({ generateSignedLetterPdf: mocks.signedPdf, generateCompleteRecordedLetterPdf: mocks.evidencePdf }));
 vi.mock("./ally-space-pdf-service", () => ({ generateAllySpacePdf: mocks.allyPdf }));
 vi.mock("./prospecto-pdf-service", () => ({ generateProspectoPdf: mocks.prospectoPdf }));
 vi.mock("./space-ai-scoring", () => ({ scoreSpaceInvestment: mocks.score }));
@@ -189,6 +189,14 @@ describe("spaces.admin.downloadSignedLetterPdf — isolated original-document do
       letterSignerDocument: spaceSubmissions.letterSignerDocument,
       letterSignerIp: spaceSubmissions.letterSignerIp,
       letterSignerUserAgent: spaceSubmissions.letterSignerUserAgent,
+      spaceName: spaceSubmissions.spaceName,
+      spaceType: spaceSubmissions.spaceType,
+      city: spaceSubmissions.city,
+      department: spaceSubmissions.department,
+      address: spaceSubmissions.address,
+      submitterName: spaceSubmissions.submitterName,
+      submitterEmail: spaceSubmissions.submitterEmail,
+      submitterPhone: spaceSubmissions.submitterPhone,
     });
     expect(state.from).toHaveBeenCalledTimes(1);
     const query = state.from.mock.results[0].value;
@@ -244,9 +252,11 @@ describe("spaces.admin.downloadSignedLetterPdf — isolated original-document do
   it.each([null, "", "   "])("downloads a clearly named evidence copy without storage or re-signing when key is %j", async signedLetterPdfKey => {
     state = memoryDb({ signedLetterPdfKey });
     const result = await download();
-    expect(result).toEqual({ fileName: "Constancia-Firma-Registrada-SPE-2026-0018.pdf", base64: mocks.evidencePdf.mock.results[0].value.toString("base64"), mimeType: "application/pdf" });
+    expect(result).toEqual({ fileName: "Carta-Completa-Firma-Registrada-SPE-2026-0018.pdf", base64: mocks.evidencePdf.mock.results[0].value.toString("base64"), mimeType: "application/pdf" });
     expect(mocks.evidencePdf).toHaveBeenCalledWith(expect.objectContaining({
       signerName: "Original signer", signerDocument: "Original identity", signerIp: "192.0.2.18", signerUserAgent: "Original browser", signedAt: new Date("2026-08-18T11:00:00Z"),
+      code: "SPE-2026-0018", spaceName: "Space fixture", spaceType: "parking", city: "Bogotá", department: "Cundinamarca", address: "Calle QA",
+      submitterName: "Submitter fixture", submitterEmail: "qa@example.invalid", submitterPhone: "0000000",
     }));
     expect(mocks.storageGet).not.toHaveBeenCalled();
     expect(mocks.fetch).not.toHaveBeenCalled();
@@ -273,7 +283,7 @@ describe("spaces.admin.downloadSignedLetterPdf — isolated original-document do
   it("conceals copy-generation errors without sending email, uploading or changing the acceptance", async () => {
     state = memoryDb({ signedLetterPdfKey: null });
     mocks.evidencePdf.mockImplementation(() => { throw new Error("Internal signer data"); });
-    await expect(download()).rejects.toMatchObject({ code: "INTERNAL_SERVER_ERROR", message: "No se pudo preparar la constancia de firma registrada. Inténtalo de nuevo." });
+    await expect(download()).rejects.toMatchObject({ code: "INTERNAL_SERVER_ERROR", message: "No se pudo preparar la carta completa con la firma registrada. Inténtalo de nuevo." });
     expect(mocks.storageGet).not.toHaveBeenCalled();
     expect(mocks.fetch).not.toHaveBeenCalled();
   });

@@ -50,6 +50,7 @@ import { buildAllySolarProgram } from "../../shared/ally-solar-program";
 import { safeSpacePersistenceError } from "../../shared/space-save-errors";
 import { hasRecordedLetterSignature } from "../../shared/letter-signature-record";
 import { parseUtcTimestamp } from "../../shared/station-timezone";
+import { SPACE_LETTER_VERSION } from "../../shared/space-letter-content";
 import {
   resolveSpaceCommercialDistribution, validateSpaceDistributionPatch,
   spaceDistributionColumns,
@@ -953,10 +954,14 @@ export const spacesRouter = router({
   acceptLetter: publicProcedure
     .input(z.object({
       token: z.string(),
-      signerName: z.string().min(2, "El nombre del firmante es requerido"),
-      signerDocument: z.string().min(5, "El documento del firmante es requerido"),
+      signerName: z.string().trim().min(2, "El nombre del firmante es requerido").max(255),
+      signerDocument: z.string().trim().min(5, "El documento del firmante es requerido").max(50),
+      documentVersion: z.string().max(40).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
+      if (input.documentVersion !== SPACE_LETTER_VERSION) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "La carta se actualizó. Recarga la página y revisa el texto completo antes de firmar." });
+      }
       const db = await getDatabase();
 
       const [submission] = await db
@@ -1007,16 +1012,18 @@ export const spacesRouter = router({
           submitterPhone: submission.submitterPhone || "",
         });
 
+        if (pdfBuffer.length < 5 || pdfBuffer.length > 20 * 1024 * 1024 || pdfBuffer.subarray(0, 5).toString() !== "%PDF-") {
+          throw new Error("Invalid complete letter PDF");
+        }
         // Subir PDF a S3 con key único
         const randomSuffix = randomBytes(8).toString("hex");
         const fileKey = `spaces/cartas-firmadas/${submission.code}-${randomSuffix}.pdf`;
         const result = await storagePut(fileKey, pdfBuffer, "application/pdf");
+        if (!result.key?.trim() || !result.url?.trim()) throw new Error("Incomplete PDF storage receipt");
         pdfUrl = result.url;
         pdfKey = result.key;
-        console.log(`[Spaces] PDF de constancia generado y subido: ${pdfUrl}`);
-      } catch (pdfErr) {
-        console.error("[Spaces] Error generando PDF de constancia:", pdfErr);
-        // No bloquear la firma si el PDF falla
+      } catch {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "No se pudo conservar la carta completa. La aceptación no se registró; inténtalo de nuevo." });
       }
 
       // Firma + historia + solicitud en una sola transacción; CAS impide dobles aceptaciones.
@@ -1044,7 +1051,7 @@ export const spacesRouter = router({
           const emailParams = buildEmailParams({
             from: "EVGreen <notificaciones@evgreen.lat>",
             to: submission.submitterEmail,
-            subject: `Constancia de Firma - Carta de Intención EVGreen (${submission.spaceName})`,
+            subject: `Carta completa firmada - EVGreen (${submission.spaceName})`,
             html: `
               <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
                 <div style="background: linear-gradient(135deg, #10b981, #059669); padding: 24px; text-align: center; border-radius: 12px 12px 0 0;">
@@ -1054,10 +1061,10 @@ export const spacesRouter = router({
                 <div style="padding: 24px; background: #f9fafb; border: 1px solid #e5e7eb; border-top: none; border-radius: 0 0 12px 12px;">
                   <h2 style="color: #111827; font-size: 18px; margin: 0 0 12px;">Carta de Intención Firmada</h2>
                   <p style="color: #4b5563; font-size: 14px; line-height: 1.6;">Estimado(a) <strong>${input.signerName}</strong>,</p>
-                  <p style="color: #4b5563; font-size: 14px; line-height: 1.6;">Adjuntamos la constancia de firma digital de la carta de intención para el espacio <strong>${submission.spaceName}</strong> (Código: ${submission.code}).</p>
-                  <p style="color: #4b5563; font-size: 14px; line-height: 1.6;">Este documento sirve como evidencia legal de su aceptación y contiene todos los datos de la firma digital.</p>
+                  <p style="color: #4b5563; font-size: 14px; line-height: 1.6;">Puede descargar la carta completa para el espacio <strong>${submission.spaceName}</strong> (Código: ${submission.code}).</p>
+                  <p style="color: #4b5563; font-size: 14px; line-height: 1.6;">El PDF conserva el texto aprobado, incluida la autorización de estudios técnicos, y los datos de su aceptación electrónica. Green House Project, NIT 901.447.678-0, opera la línea de negocio EVGreen.</p>
                   <div style="text-align: center; margin: 24px 0;">
-                    <a href="${pdfUrl}" style="display: inline-block; background: #10b981; color: white; padding: 12px 32px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 14px;">📄 Descargar Constancia PDF</a>
+                    <a href="${pdfUrl}" style="display: inline-block; background: #10b981; color: white; padding: 12px 32px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 14px;">Descargar carta completa PDF</a>
                   </div>
                   <p style="color: #9ca3af; font-size: 12px; text-align: center;">Conserve este documento para sus registros.</p>
                 </div>
@@ -1346,6 +1353,14 @@ export const spacesRouter = router({
           letterSignerDocument: spaceSubmissions.letterSignerDocument,
           letterSignerIp: spaceSubmissions.letterSignerIp,
           letterSignerUserAgent: spaceSubmissions.letterSignerUserAgent,
+          spaceName: spaceSubmissions.spaceName,
+          spaceType: spaceSubmissions.spaceType,
+          city: spaceSubmissions.city,
+          department: spaceSubmissions.department,
+          address: spaceSubmissions.address,
+          submitterName: spaceSubmissions.submitterName,
+          submitterEmail: spaceSubmissions.submitterEmail,
+          submitterPhone: spaceSubmissions.submitterPhone,
         }).from(spaceSubmissions)
           .where(eq(spaceSubmissions.id, input.id))
           .limit(1);
@@ -1361,9 +1376,17 @@ export const spacesRouter = router({
             throw new TRPCError({ code: "PRECONDITION_FAILED", message: "No hay un PDF original ni datos de firma suficientes para emitir una constancia." });
           }
           try {
-            const { generateLetterAcceptanceEvidencePdf } = await import("./letter-pdf-service");
-            const pdf = generateLetterAcceptanceEvidencePdf({
+            const { generateCompleteRecordedLetterPdf } = await import("./letter-pdf-service");
+            const pdf = generateCompleteRecordedLetterPdf({
               code: submission.code,
+              spaceName: submission.spaceName,
+              spaceType: submission.spaceType || "No especificado",
+              city: submission.city,
+              department: submission.department || "Colombia",
+              address: submission.address,
+              submitterName: submission.submitterName,
+              submitterEmail: submission.submitterEmail,
+              submitterPhone: submission.submitterPhone || "No registrado",
               signerName: submission.letterSignerName!,
               signerDocument: submission.letterSignerDocument!,
               signerIp: submission.letterSignerIp || "No registrado",
@@ -1371,12 +1394,12 @@ export const spacesRouter = router({
               signedAt: parseUtcTimestamp(submission.letterAcceptedAt),
             });
             return {
-              fileName: `Constancia-Firma-Registrada-${safePdfSegment(submission.code)}.pdf`,
+              fileName: `Carta-Completa-Firma-Registrada-${safePdfSegment(submission.code)}.pdf`,
               base64: pdf.toString("base64"),
               mimeType: "application/pdf" as const,
             };
           } catch {
-            throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "No se pudo preparar la constancia de firma registrada. Inténtalo de nuevo." });
+            throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "No se pudo preparar la carta completa con la firma registrada. Inténtalo de nuevo." });
           }
         }
 
@@ -3367,7 +3390,7 @@ function generateLeadConfirmationHTML(params: { name: string; spaceName: string 
             <td style="background-color:#0d1117;padding:24px 40px;border-top:1px solid #1f2937;">
               <p style="color:#6b7280;font-size:12px;line-height:1.5;margin:0;text-align:center;">
                 Este email fue enviado por EVGreen, una marca de Green House Project S.A.S.<br>
-                NIT 901.856.696-1 | Bogotá, Colombia<br>
+                NIT 901.447.678-0 | Bogotá, Colombia<br>
                 <a href="https://evgreen.lat" style="color:#10b981;">evgreen.lat</a> | 
                 <a href="mailto:gerencia@greenhproject.com" style="color:#10b981;">gerencia@greenhproject.com</a>
               </p>

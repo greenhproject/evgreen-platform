@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { Zap, CheckCircle2, FileText, Loader2, ShieldCheck, AlertTriangle, Download, Mail } from "lucide-react";
+import { SPACE_LETTER_VERSION, SPACE_LETTER_TITLE, SPACE_LETTER_INTRO, SPACE_LETTER_DECLARATION, SPACE_LETTER_ALLY_TERMS, SPACE_LETTER_EVGREEN_TERMS, SPACE_LETTER_LEGAL_NOTE, SPACE_LETTER_ACCEPTANCE } from "@shared/space-letter-content";
 
 export default function SpaceLetterAccept() {
   const [, params] = useRoute("/carta-intencion/:token");
@@ -60,6 +61,7 @@ export default function SpaceLetterAccept() {
         token,
         signerName: signerName.trim(),
         signerDocument: signerDocument.trim(),
+        documentVersion: SPACE_LETTER_VERSION,
       });
       setResult(res);
       toast.success("Carta de intención firmada exitosamente");
@@ -115,19 +117,19 @@ export default function SpaceLetterAccept() {
             <p className="mt-3 text-xs leading-relaxed text-gray-500">Entregar documentos no garantiza viabilidad, financiación ni instalación.</p>
           </section>
 
-          {/* Constancia PDF */}
+          {/* Carta completa PDF */}
           <div className="bg-[#111827] border border-emerald-500/30 rounded-2xl p-6 mb-6">
             <div className="flex items-center gap-3 mb-3">
               <div className="w-10 h-10 rounded-xl bg-emerald-500/20 flex items-center justify-center">
                 <FileText className="w-5 h-5 text-emerald-400" />
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-white">Constancia de Firma Digital</h3>
-                <p className="text-xs text-gray-500">Documento PDF generado automáticamente</p>
+                <h3 className="text-sm font-semibold text-white">Carta completa con aceptación electrónica</h3>
+                <p className="text-xs text-gray-500">Texto aprobado y datos de aceptación en un solo PDF</p>
               </div>
             </div>
             <p className="text-sm text-gray-400 mb-4">
-              La constancia de firma digital reúne sus datos, fecha, hora, IP y hash de verificación. El sistema enviará la constancia al correo registrado; el envío no confirma su entrega al destinatario.
+              El PDF incluye el texto completo de la carta, la autorización para los estudios técnicos y sus datos de aceptación. Se conserva una copia del documento aprobado. El sistema enviará el enlace al correo registrado; el envío no confirma su entrega al destinatario.
             </p>
             {result.pdfUrl && (
               <a
@@ -137,12 +139,12 @@ export default function SpaceLetterAccept() {
                 className="inline-flex items-center gap-2 w-full justify-center px-4 py-3 bg-emerald-600 hover:bg-emerald-700 rounded-xl text-white text-sm font-medium transition-colors mb-3"
               >
                 <Download className="w-4 h-4" />
-                Descargar Constancia PDF
+                Descargar carta completa PDF
               </a>
             )}
             <div className="flex items-center gap-2 text-xs text-emerald-400/70">
               <Mail className="w-3.5 h-3.5" />
-              <span>Revise su correo y la carpeta de spam para consultar la constancia.</span>
+              <span>Revise su correo y la carpeta de spam para consultar la carta completa.</span>
             </div>
           </div>
 
@@ -208,26 +210,24 @@ export default function SpaceLetterAccept() {
           <div className="w-16 h-16 mx-auto rounded-2xl bg-emerald-500/20 flex items-center justify-center mb-4">
             <FileText className="w-8 h-8 text-emerald-400" />
           </div>
-          <h1 className="text-2xl font-bold text-white mb-2">Carta de Intención</h1>
-          <p className="text-gray-400">Firma digital para formalizar su participación como aliado comercial EVGreen</p>
+          <h1 className="text-2xl font-bold text-white mb-2">{SPACE_LETTER_TITLE}</h1>
+          <p className="text-gray-400">Aceptación electrónica para formalizar su participación como aliado comercial EVGreen</p>
+          <p className="mt-2 text-xs text-gray-500">Versión del documento: {SPACE_LETTER_VERSION}</p>
         </div>
 
         {/* Letter content */}
         <div className="bg-[#111827] border border-[#1f2937] rounded-2xl p-6 sm:p-8 mb-6">
           <div className="prose prose-invert max-w-none">
             <p className="text-gray-300 text-sm leading-relaxed mb-4">
-              Por medio de la presente, manifiesto mi interés y voluntad de participar como <strong className="text-white">Aliado Comercial</strong> en la red de infraestructura de carga para vehículos eléctricos de <strong className="text-emerald-400">EVGreen</strong>, una marca de Green House Project S.A.S. (NIT 901.856.696-1).
+              {SPACE_LETTER_INTRO}
             </p>
 
             <p className="text-gray-300 text-sm leading-relaxed mb-4">
-              Declaro que soy el propietario, representante legal o persona autorizada para disponer del espacio postulado, y que:
+              {SPACE_LETTER_DECLARATION}
             </p>
 
             <ul className="text-gray-300 text-sm space-y-2 mb-4 list-disc list-inside">
-              <li>Autorizo a EVGreen a realizar los estudios técnicos necesarios para evaluar la viabilidad de instalación de cargadores de vehículos eléctricos en mi espacio.</li>
-              <li>Autorizo la publicación de la información del espacio en la plataforma de inversión de EVGreen para atraer capital que financie la instalación.</li>
-              <li>Me comprometo a facilitar el acceso al espacio para las visitas técnicas y la eventual instalación de los equipos.</li>
-              <li>Entiendo que esta carta de intención no constituye un contrato vinculante, sino una manifestación de interés mutuo que será formalizada mediante un contrato específico una vez se asegure el financiamiento.</li>
+              {SPACE_LETTER_ALLY_TERMS.map(term => <li key={term}>{term}</li>)}
             </ul>
 
             <p className="text-gray-300 text-sm leading-relaxed mb-4">
@@ -235,16 +235,14 @@ export default function SpaceLetterAccept() {
             </p>
 
             <ul className="text-gray-300 text-sm space-y-2 mb-4 list-disc list-inside">
-              <li>Realizar la inversión necesaria para la instalación de los cargadores sin costo para el aliado comercial.</li>
-              <li>Encargarse de la operación, mantenimiento y soporte técnico de los equipos.</li>
-              <li>Compartir un porcentaje de los ingresos generados por las cargas realizadas en el espacio, según los términos que se acuerden en el contrato definitivo.</li>
+              {SPACE_LETTER_EVGREEN_TERMS.map(term => <li key={term}>{term}</li>)}
             </ul>
 
             <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-xl p-4 mt-6">
               <div className="flex items-start gap-2">
                 <AlertTriangle className="w-5 h-5 text-yellow-400 flex-shrink-0 mt-0.5" />
                 <p className="text-xs text-yellow-300">
-                  <strong>Nota legal:</strong> Esta carta de intención es un documento preliminar que expresa la voluntad de las partes. Los términos definitivos serán establecidos en un contrato formal que será negociado y firmado por ambas partes antes de cualquier instalación.
+                  <strong>Nota legal:</strong> {SPACE_LETTER_LEGAL_NOTE}
                 </p>
               </div>
             </div>
@@ -253,7 +251,7 @@ export default function SpaceLetterAccept() {
 
         {/* Signature form */}
         <div className="bg-[#111827] border border-[#1f2937] rounded-2xl p-6 sm:p-8">
-          <h3 className="text-lg font-semibold text-white mb-4">Firma Digital</h3>
+          <h3 className="text-lg font-semibold text-white mb-4">Firma electrónica</h3>
 
           <div className="space-y-4">
             <div>
@@ -284,7 +282,7 @@ export default function SpaceLetterAccept() {
                 className="mt-1 w-4 h-4 rounded border-[#374151] bg-[#0a0f1a] text-emerald-500 focus:ring-emerald-500"
               />
               <span className="text-sm text-gray-400">
-                He leído y acepto los términos de la carta de intención. Confirmo que tengo la autoridad para firmar este documento en representación del espacio postulado.
+                {SPACE_LETTER_ACCEPTANCE}
               </span>
             </label>
 
