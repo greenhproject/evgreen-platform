@@ -211,18 +211,52 @@ describe("screen/PDF content consistency using the real PDF compositor with an i
     expect(DATA).toEqual(original);
   });
 
-  it("uses the canonical reconstruction notice only in a clearly marked historical copy, never as added authority", () => {
+  it("keeps historical terms and acceptance intact without reconstruction notices or added authority", () => {
     const issuedAt = new Date("2026-12-10T17:00:00Z");
+    const original = structuredClone(DATA);
     generateCompleteRecordedLetterPdf(DATA, issuedAt);
     const text = pdfText();
-    expect(text).toContain(SPACE_LETTER_RECONSTRUCTION_NOTICE);
-    expect(text).toContain("Copia reconstruida");
+    expect(text).not.toContain(SPACE_LETTER_RECONSTRUCTION_NOTICE);
     expect(text).toContain(`Texto de referencia: ${SPACE_LETTER_VERSION}`);
+    expect(text).not.toContain(`Versión del texto: ${SPACE_LETTER_VERSION}`);
+    expect(text).toContain("Fórmula de aceptación:");
+    expect(text).toContain("Anexo · Datos de la aceptación");
+    expect(text).toContain("Carta de intención | Continuación");
+    expect(text).toContain(`Firmante registrado: ${DATA.signerName}`);
+    expect(text).toContain(`Documento registrado: ${DATA.signerDocument}`);
+    expect(text).toContain(`IP registrada: ${DATA.signerIp}`);
+    expect(text).toContain(`Navegador registrado (User-Agent): ${DATA.signerUserAgent}`);
+    expect(text).toContain("Aceptación original · Bogotá: 18/08/2026, 06:00:00 (America/Bogota, UTC-05:00)");
     expect(text).toContain(`Aceptación original · UTC: ${DATA.signedAt.toISOString()}`);
-    expect(text).toContain(`Emisión de esta copia · UTC: ${issuedAt.toISOString()}`);
+    expect(text).not.toContain(`Aceptación original · UTC: ${issuedAt.toISOString()}`);
+    expect(text).toContain("Generación del documento");
+    expect(text).toContain("Fecha de generación del documento · Bogotá: 10/12/2026, 12:00:00 (America/Bogota, UTC-05:00)");
+    expect(text).toContain(`Fecha de generación del documento · UTC: ${issuedAt.toISOString()}`);
+    expect(text).toContain("Datos del espacio · Expediente actual");
+    expect(text).not.toContain("Datos del espacio postulado");
+    expect(text).toContain(`Nombre del espacio: ${DATA.spaceName}`);
+    expect(text).toContain(`Dirección: ${DATA.address}`);
     expect(text.filter(value => CANONICAL_PARAGRAPHS.includes(value))).toEqual(CANONICAL_PARAGRAPHS);
+    const splitParagraphs = mocks.documents[0].splitTextToSize.mock.calls.map(([paragraph]) => paragraph as string);
+    expect(splitParagraphs.slice(0, splitParagraphs.indexOf("Anexo · Datos de la aceptación"))).toEqual([
+      SPACE_LETTER_TITLE, `Texto de referencia: ${SPACE_LETTER_VERSION}`,
+      SPACE_LETTER_INTRO, SPACE_LETTER_DECLARATION, ...SPACE_LETTER_ALLY_TERMS,
+      ...SPACE_LETTER_EVGREEN_TERMS, "Nota legal", SPACE_LETTER_LEGAL_NOTE,
+      "Fórmula de aceptación:", SPACE_LETTER_ACCEPTANCE,
+    ]);
+    for (const forbidden of [
+      /copia reconstruida|carta reconstruida/i, /no constituye una nueva|no genera una nueva|nueva aceptación|nueva firma/i,
+      /no reemplaza|no se dispone|huella original|SHA-256|snapshot/i,
+      /Emisión de (?:esta|la) copia|Registro conservado y contexto/i,
+    ]) expect(text.join("\n")).not.toMatch(forbidden);
     expect(text.join("\n")).not.toMatch(FORBIDDEN_NEW_POWERS);
     expect(text.join("\n")).not.toContain(OLD_NIT);
+    expect(mocks.documents[0].setProperties).toHaveBeenCalledWith(expect.objectContaining({
+      title: SPACE_LETTER_TITLE,
+      subject: `Carta completa desde aceptación registrada | Referencia del texto ${SPACE_LETTER_VERSION}`,
+      author: SPACE_LETTER_ISSUER.name, creator: `${SPACE_LETTER_ISSUER.businessLine} | ${SPACE_LETTER_ISSUER.name}`,
+    }));
     expect(mocks.documents[0].setCreationDate).toHaveBeenCalledWith(issuedAt);
+    expect(DATA).toEqual(original);
   });
 });

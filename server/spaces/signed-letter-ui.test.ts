@@ -43,10 +43,15 @@ describe("Carta firmada: estados visibles sin emitir ni cambiar el expediente", 
     expect(html).not.toContain('disabled=""');
     expect(html).toContain("carta completa");
     expect(html).toContain("autorización de estudios técnicos");
-    expect(html).toContain("copia reconstruida");
     expect(html).toContain("fecha original de aceptación");
-    expect(html).toContain("El PDF original no se guardó");
-    expect(html).toContain("sin modificar la aceptación");
+    expect(html).not.toContain('role="status"');
+    for (const forbidden of [
+      /copia reconstruida|carta reconstruida/i,
+      /El PDF original no se guardó|sin modificar la aceptación/i,
+      /no constituye|no genera|nueva aceptación|no reemplaza|snapshot|hash/i,
+    ]) expect(html).not.toMatch(forbidden);
+    expect(html).toContain('aria-label="Carta de intención firmada"');
+    expect(html).not.toContain("href=");
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
   it("no ofrece una constancia sin aceptación aunque existan otros datos", () => {

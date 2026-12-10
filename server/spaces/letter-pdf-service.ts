@@ -5,7 +5,6 @@
  */
 import { createHash } from "node:crypto";
 import { jsPDF } from "jspdf";
-import { EVGREEN_LOGO_BASE64 } from "../../client/src/assets/evgreen-logo-base64";
 import {
   SPACE_LETTER_VERSION,
   SPACE_LETTER_TITLE,
@@ -16,9 +15,8 @@ import {
   SPACE_LETTER_LEGAL_NOTE,
   SPACE_LETTER_ACCEPTANCE,
   SPACE_LETTER_ISSUER,
-  SPACE_LETTER_RECONSTRUCTION_NOTICE,
 } from "../../shared/space-letter-content";
-import { GHP_LETTER_LOGO } from "./letter-pdf-branding";
+import { EVGREEN_LETTER_LOGO, GHP_LETTER_LOGO } from "./letter-pdf-branding";
 
 export interface LetterPdfData {
   spaceName: string;
@@ -84,11 +82,11 @@ class LetterLayout {
       subject: mode === "signed"
         ? `Carta completa y datos de aceptación | Versión ${SPACE_LETTER_VERSION}`
         : mode === "reconstructed"
-          ? `Copia reconstruida | Texto de referencia ${SPACE_LETTER_VERSION}`
+          ? `Carta completa desde aceptación registrada | Referencia del texto ${SPACE_LETTER_VERSION}`
           : "Registro de aceptación conservado; no reemplaza el PDF original",
       author: SPACE_LETTER_ISSUER.name,
       creator: `${SPACE_LETTER_ISSUER.businessLine} | ${SPACE_LETTER_ISSUER.name}`,
-      keywords: mode === "reconstructed" ? "copia reconstruida, aceptación registrada" : "carta de intención, estudios técnicos",
+      keywords: mode === "reconstructed" ? "registro conservado, aceptación registrada" : "carta de intención, estudios técnicos",
     });
     this.doc.setCreationDate(issuedAt);
     this.header(true);
@@ -97,7 +95,7 @@ class LetterLayout {
   private header(first: boolean): void {
     const { doc, margin, width } = this;
     // Logos oficiales embebidos. Se preservan sus proporciones originales.
-    doc.addImage(EVGREEN_LOGO_BASE64, "PNG", margin, 10, 36, 36 * 167 / 300, "evgreen-logo", "FAST");
+    doc.addImage(EVGREEN_LETTER_LOGO, "PNG", margin, 12, 49, 49 * 397 / 1100, "evgreen-logo", "FAST");
     doc.addImage(GHP_LETTER_LOGO, "PNG", width - margin - 59, 13, 59, 59 * 75 / 517, "ghp-logo", "FAST");
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
@@ -115,9 +113,7 @@ class LetterLayout {
       doc.setFont("helvetica", "bold");
       doc.setFontSize(9);
       doc.setTextColor(...MUTED);
-      doc.text(this.mode === "reconstructed"
-        ? "Copia reconstruida | Continuación"
-        : this.mode === "evidence" ? "Constancia de aceptación | Continuación" : "Carta de intención | Continuación", margin, this.y);
+      doc.text(this.mode === "evidence" ? "Constancia de aceptación | Continuación" : "Carta de intención | Continuación", margin, this.y);
       this.y += 8;
     }
   }
@@ -193,8 +189,9 @@ class LetterLayout {
       doc.text(`${SPACE_LETTER_ISSUER.businessLine} | ${SPACE_LETTER_ISSUER.name} | NIT ${SPACE_LETTER_ISSUER.nit}`, margin, height - 12);
       doc.text(`Página ${page} de ${pages}`, width - margin, height - 12, { align: "right" });
       doc.setFontSize(8);
-      doc.text(this.mode === "reconstructed" ? "Copia reconstruida · No constituye una nueva aceptación"
-        : this.mode === "evidence" ? "Copia del registro de aceptación conservado" : "Carta completa · Registro de aceptación", margin, height - 7);
+      if (this.mode !== "reconstructed") {
+        doc.text(this.mode === "evidence" ? "Copia del registro de aceptación conservado" : "Carta completa · Registro de aceptación", margin, height - 7);
+      }
     }
     return Buffer.from(doc.output("arraybuffer"));
   }
@@ -203,9 +200,6 @@ class LetterLayout {
 function completeTerms(layout: LetterLayout, reconstructed: boolean): void {
   layout.paragraph(SPACE_LETTER_TITLE, { bold: true, size: 15, after: 3 });
   layout.paragraph(`${reconstructed ? "Texto de referencia" : "Versión del texto"}: ${SPACE_LETTER_VERSION}`, { size: 10, muted: true, after: 5 });
-  if (reconstructed) {
-    layout.paragraph("Copia reconstruida", { bold: true, size: 12, after: 3 });
-  }
   layout.paragraph(SPACE_LETTER_INTRO);
   layout.paragraph(SPACE_LETTER_DECLARATION);
   // Sin paráfrasis, numeración intrusiva ni adiciones de facultades jurídicas.
@@ -215,16 +209,13 @@ function completeTerms(layout: LetterLayout, reconstructed: boolean): void {
   layout.paragraph("Nota legal", { bold: true, size: 10, after: 2 });
   layout.paragraph(SPACE_LETTER_LEGAL_NOTE, { size: 10.5, after: 4, keep: true });
   if (reconstructed) {
-    layout.paragraph("Fórmula de aceptación del texto de referencia (no es una nueva aceptación):", { bold: true, size: 10, after: 2 });
+    layout.paragraph("Fórmula de aceptación:", { bold: true, size: 10, after: 2 });
   }
   layout.paragraph(SPACE_LETTER_ACCEPTANCE, { size: 10.5, keep: true });
 }
 
 function siteContext(layout: LetterLayout, data: LetterPdfData, reconstructed: boolean): void {
-  layout.section(reconstructed ? "Datos actuales del expediente" : "Datos del espacio postulado");
-  if (reconstructed) {
-    layout.paragraph("El contexto del sitio y los datos del postulante se consultan del expediente actual; no constituyen un snapshot histórico del momento de aceptación.", { size: 10, after: 3 });
-  }
+  layout.section(reconstructed ? "Datos del espacio · Expediente actual" : "Datos del espacio postulado");
   layout.field("Código de postulación", data.code);
   layout.field("Nombre del espacio", data.spaceName);
   layout.field("Tipo de espacio", data.spaceType);
@@ -274,13 +265,10 @@ export function generateCompleteRecordedLetterPdf(data: LetterPdfData, issuedAt 
   const layout = new LetterLayout("reconstructed", issuedAt);
   completeTerms(layout, true);
   layout.page();
-  layout.paragraph("Anexo · Registro conservado y contexto", { bold: true, size: 15, after: 3 });
-  layout.paragraph("Copia reconstruida", { bold: true, size: 11, after: 3 });
-  layout.paragraph(SPACE_LETTER_RECONSTRUCTION_NOTICE, { size: 10, after: 4 });
+  layout.paragraph("Anexo · Datos de la aceptación", { bold: true, size: 15, after: 3 });
   acceptanceRecord(layout, data);
-  layout.section("Emisión de la copia");
-  layout.dates("Emisión de esta copia", issuedAt);
-  layout.paragraph("La emisión de esta copia no constituye una nueva firma ni modifica la aceptación registrada. No se dispone de una huella original del PDF para esta reconstrucción.", { size: 10, after: 4, keep: true });
+  layout.section("Generación del documento");
+  layout.dates("Fecha de generación del documento", issuedAt);
   siteContext(layout, data, true);
   return layout.finish();
 }
