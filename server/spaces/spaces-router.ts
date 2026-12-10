@@ -48,6 +48,8 @@ import { buildProspectoGridUpgradeNote } from "./prospecto-grid-upgrade-note";
 import { getRevenueDistributionForSpaceType } from "../../shared/space-investment-scoring-policy";
 import { buildAllySolarProgram } from "../../shared/ally-solar-program";
 import { safeSpacePersistenceError } from "../../shared/space-save-errors";
+import { hasRecordedLetterSignature } from "../../shared/letter-signature-record";
+import { parseUtcTimestamp } from "../../shared/station-timezone";
 import {
   resolveSpaceCommercialDistribution, validateSpaceDistributionPatch,
   spaceDistributionColumns,
@@ -1330,7 +1332,7 @@ export const spacesRouter = router({
         return { ...submission, status: submission.spaceStatus, photos, commercialDistribution };
       }),
 
-    // Lee la constancia original; descargar no vuelve a firmar ni regenerar el PDF.
+    // Conserva el original; si nunca se guardó, emite sólo constancia de la evidencia registrada.
     downloadSignedLetterPdf: commercialPipelineProcedure
       .input(z.object({ id: z.number().int().positive() }).strict())
       .mutation(async ({ input }) => {
@@ -1340,6 +1342,10 @@ export const spacesRouter = router({
           code: spaceSubmissions.code,
           letterAcceptedAt: spaceSubmissions.letterAcceptedAt,
           signedLetterPdfKey: spaceSubmissions.signedLetterPdfKey,
+          letterSignerName: spaceSubmissions.letterSignerName,
+          letterSignerDocument: spaceSubmissions.letterSignerDocument,
+          letterSignerIp: spaceSubmissions.letterSignerIp,
+          letterSignerUserAgent: spaceSubmissions.letterSignerUserAgent,
         }).from(spaceSubmissions)
           .where(eq(spaceSubmissions.id, input.id))
           .limit(1);
@@ -1351,7 +1357,27 @@ export const spacesRouter = router({
           throw new TRPCError({ code: "PRECONDITION_FAILED", message: "La carta de intención aún no ha sido firmada." });
         }
         if (!submission.signedLetterPdfKey?.trim()) {
-          throw new TRPCError({ code: "PRECONDITION_FAILED", message: "La carta está firmada, pero su PDF original no está disponible." });
+          if (!hasRecordedLetterSignature(submission)) {
+            throw new TRPCError({ code: "PRECONDITION_FAILED", message: "No hay un PDF original ni datos de firma suficientes para emitir una constancia." });
+          }
+          try {
+            const { generateLetterAcceptanceEvidencePdf } = await import("./letter-pdf-service");
+            const pdf = generateLetterAcceptanceEvidencePdf({
+              code: submission.code,
+              signerName: submission.letterSignerName!,
+              signerDocument: submission.letterSignerDocument!,
+              signerIp: submission.letterSignerIp || "No registrado",
+              signerUserAgent: submission.letterSignerUserAgent || "No registrado",
+              signedAt: parseUtcTimestamp(submission.letterAcceptedAt),
+            });
+            return {
+              fileName: `Constancia-Firma-Registrada-${safePdfSegment(submission.code)}.pdf`,
+              base64: pdf.toString("base64"),
+              mimeType: "application/pdf" as const,
+            };
+          } catch {
+            throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "No se pudo preparar la constancia de firma registrada. Inténtalo de nuevo." });
+          }
         }
 
         const maxBytes = 20 * 1024 * 1024;

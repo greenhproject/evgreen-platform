@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   storagePut: vi.fn(),
   fetch: vi.fn(),
   signedPdf: vi.fn(),
+  evidencePdf: vi.fn(),
   allyPdf: vi.fn(),
   prospectoPdf: vi.fn(),
   score: vi.fn(),
@@ -21,7 +22,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("../db", () => ({ getDb: mocks.getDb, getPlatformSettings: mocks.settings }));
 vi.mock("../storage", () => ({ storageGet: mocks.storageGet, storagePut: mocks.storagePut }));
-vi.mock("./letter-pdf-service", () => ({ generateSignedLetterPdf: mocks.signedPdf }));
+vi.mock("./letter-pdf-service", () => ({ generateSignedLetterPdf: mocks.signedPdf, generateLetterAcceptanceEvidencePdf: mocks.evidencePdf }));
 vi.mock("./ally-space-pdf-service", () => ({ generateAllySpacePdf: mocks.allyPdf }));
 vi.mock("./prospecto-pdf-service", () => ({ generateProspectoPdf: mocks.prospectoPdf }));
 vi.mock("./space-ai-scoring", () => ({ scoreSpaceInvestment: mocks.score }));
@@ -62,6 +63,14 @@ function memoryDb(overrides: Record<string, unknown> = {}, missing = false) {
     letterAcceptedAt: "2026-08-18 11:00:00",
     signedLetterPdfKey: STORED_KEY,
     signedLetterPdfUrl: LEGACY_URL,
+    spaceName: "Space fixture",
+    spaceType: "parking",
+    city: "Bogotá",
+    department: "Cundinamarca",
+    address: "Calle QA",
+    submitterName: "Submitter fixture",
+    submitterEmail: "qa@example.invalid",
+    submitterPhone: "0000000",
     letterSignerName: "Original signer",
     letterSignerDocument: "Original identity",
     letterSignerIp: "192.0.2.18",
@@ -111,6 +120,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", mocks.fetch);
   mocks.storageGet.mockResolvedValue({ key: STORED_KEY, url: PROXY_URL });
   mocks.fetch.mockImplementation(async () => response());
+  mocks.evidencePdf.mockReturnValue(Buffer.from("%PDF-1.7\nRecorded evidence copy\n%%EOF"));
   mocks.resend.mockResolvedValue({ emails: { send: mocks.sendEmail } });
   state = memoryDb();
 });
@@ -167,7 +177,7 @@ describe("spaces.admin.downloadSignedLetterPdf — isolated original-document do
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
-  it("selects only id, code, acceptance timestamp and storage key", async () => {
+  it("selects the original reference and the recorded evidence needed for historical copies", async () => {
     await download();
     expect(state.db.select).toHaveBeenCalledTimes(1);
     expect(state.db.select).toHaveBeenCalledWith({
@@ -175,6 +185,10 @@ describe("spaces.admin.downloadSignedLetterPdf — isolated original-document do
       code: spaceSubmissions.code,
       letterAcceptedAt: spaceSubmissions.letterAcceptedAt,
       signedLetterPdfKey: spaceSubmissions.signedLetterPdfKey,
+      letterSignerName: spaceSubmissions.letterSignerName,
+      letterSignerDocument: spaceSubmissions.letterSignerDocument,
+      letterSignerIp: spaceSubmissions.letterSignerIp,
+      letterSignerUserAgent: spaceSubmissions.letterSignerUserAgent,
     });
     expect(state.from).toHaveBeenCalledTimes(1);
     const query = state.from.mock.results[0].value;
@@ -227,9 +241,39 @@ describe("spaces.admin.downloadSignedLetterPdf — isolated original-document do
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
-  it.each([null, "", "   "])("never regenerates or falls back to the legacy URL when key is %j", async signedLetterPdfKey => {
+  it.each([null, "", "   "])("downloads a clearly named evidence copy without storage or re-signing when key is %j", async signedLetterPdfKey => {
     state = memoryDb({ signedLetterPdfKey });
-    await expect(download()).rejects.toMatchObject({ code: "PRECONDITION_FAILED", message: "La carta está firmada, pero su PDF original no está disponible." });
+    const result = await download();
+    expect(result).toEqual({ fileName: "Constancia-Firma-Registrada-SPE-2026-0018.pdf", base64: mocks.evidencePdf.mock.results[0].value.toString("base64"), mimeType: "application/pdf" });
+    expect(mocks.evidencePdf).toHaveBeenCalledWith(expect.objectContaining({
+      signerName: "Original signer", signerDocument: "Original identity", signerIp: "192.0.2.18", signerUserAgent: "Original browser", signedAt: new Date("2026-08-18T11:00:00Z"),
+    }));
+    expect(mocks.storageGet).not.toHaveBeenCalled();
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { letterSignerName: null }, { letterSignerName: "  " },
+    { letterSignerDocument: null }, { letterSignerDocument: "" },
+    { letterAcceptedAt: "invalid-date" },
+  ])("never invents missing signature evidence: %j", async evidence => {
+    state = memoryDb({ signedLetterPdfKey: null, ...evidence });
+    await expect(download()).rejects.toMatchObject({ code: "PRECONDITION_FAILED", message: "No hay un PDF original ni datos de firma suficientes para emitir una constancia." });
+    expect(mocks.evidencePdf).not.toHaveBeenCalled();
+    expect(mocks.storageGet).not.toHaveBeenCalled();
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it("preserves the registered instant with an explicit timezone offset", async () => {
+    state = memoryDb({ signedLetterPdfKey: null, letterAcceptedAt: "2026-08-18T06:00:00-05:00", letterSignerIp: null, letterSignerUserAgent: null });
+    await download();
+    expect(mocks.evidencePdf).toHaveBeenCalledWith(expect.objectContaining({ signedAt: new Date("2026-08-18T11:00:00Z"), signerIp: "No registrado", signerUserAgent: "No registrado" }));
+  });
+
+  it("conceals copy-generation errors without sending email, uploading or changing the acceptance", async () => {
+    state = memoryDb({ signedLetterPdfKey: null });
+    mocks.evidencePdf.mockImplementation(() => { throw new Error("Internal signer data"); });
+    await expect(download()).rejects.toMatchObject({ code: "INTERNAL_SERVER_ERROR", message: "No se pudo preparar la constancia de firma registrada. Inténtalo de nuevo." });
     expect(mocks.storageGet).not.toHaveBeenCalled();
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
