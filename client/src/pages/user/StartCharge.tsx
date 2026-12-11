@@ -14,6 +14,7 @@ import { useLocation, useSearch } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
+import { StartChargeActionBar } from "@/components/StartChargeActionBar";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -425,12 +426,12 @@ export default function StartCharge() {
   };
   
   return (
-    <div className="min-h-screen bg-gradient-to-b from-background to-muted/30 p-4">
-      <div className="max-w-md mx-auto space-y-6">
+    <div className={`min-h-dvh bg-gradient-to-b from-background to-muted/30 p-4 ${step === "charge_options" ? "pb-[calc(var(--evgreen-start-charge-actionbar-height,6rem)+1.5rem)]" : ""}`}>
+      <div className="mx-auto max-w-2xl space-y-5 sm:space-y-6">
         {/* Header */}
-        <div className="text-center pt-8 pb-4">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 mb-4">
-            <Zap className="h-8 w-8 text-primary" />
+        <div className="pb-2 pt-3 text-center sm:pb-4 sm:pt-8">
+          <div className="mb-3 inline-flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 sm:mb-4 sm:h-16 sm:w-16">
+            <Zap className="h-6 w-6 text-primary sm:h-8 sm:w-8" />
           </div>
           <h1 className="text-2xl font-bold">Iniciar Carga</h1>
           <p className="text-muted-foreground">
@@ -948,10 +949,12 @@ export default function StartCharge() {
             </Card>
             
             {/* Action buttons */}
-            <div className="flex gap-3">
+            <StartChargeActionBar>
               <Button 
+                type="button"
                 variant="outline" 
-                className="flex-1"
+                className="min-w-0"
+                data-start-charge-back
                 onClick={() => {
                   setStep("select_connector");
                   setSelectedConnector(null);
@@ -961,7 +964,10 @@ export default function StartCharge() {
                 Atrás
               </Button>
               <Button 
-                className="flex-1"
+                type="button"
+                className="min-w-0 shadow-sm"
+                data-start-charge-primary
+                aria-busy={isStarting}
                 onClick={handleStartCharge}
                 disabled={
                   isStarting || 
@@ -982,7 +988,7 @@ export default function StartCharge() {
                   </>
                 )}
               </Button>
-            </div>
+            </StartChargeActionBar>
             
             {!estimateQuery.data?.hasSufficientBalance && estimateQuery.data && (
               <p className="text-center text-sm text-destructive">
