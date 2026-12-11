@@ -1,6 +1,7 @@
 import { useState, useEffect, memo, useCallback, useRef } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { resolveChargerProfilePrefill, resolveConnectorTypePower } from "@shared/charger-profile-prefill";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -355,11 +356,11 @@ export default function AdminStations() {
     if (!brand) return;
     
     // Autoconfigurar conectores según la marca
-    const supportedConnectors = brand.supportedConnectors ? 
-      (typeof brand.supportedConnectors === 'string' ? JSON.parse(brand.supportedConnectors) : brand.supportedConnectors) : [];
-    const defaultPower = parseFloat(brand.defaultPowerKw || '7');
+    const { supportedConnectorTypes: supportedConnectors, powerKw: defaultPower, requiresConnectorSelection } = resolveChargerProfilePrefill(brand);
     
-    if (supportedConnectors.length > 0) {
+    if (requiresConnectorSelection) {
+      setConnectors([]);
+    } else if (supportedConnectors.length > 0) {
       const autoConnectors: ConnectorConfig[] = supportedConnectors.map((connType: string, idx: number) => ({
         id: `brand-${idx}-${Date.now()}`,
         type: connType,
@@ -373,7 +374,7 @@ export default function AdminStations() {
     setNewConnector(prev => ({
       ...prev,
       powerKw: defaultPower,
-      type: supportedConnectors[0] || prev.type,
+      type: requiresConnectorSelection ? "" : supportedConnectors[0] || prev.type,
     }));
     
     toast.success(`Configuración de ${brand.displayName} aplicada: ${brand.chargeType} ${defaultPower} kW`);
@@ -771,7 +772,7 @@ export default function AdminStations() {
                   </div>
                   <div className="p-2 bg-background rounded">
                     <p className="text-muted-foreground">SoC</p>
-                    <p className="font-medium">{brand.supportsSoC ? '✅ Soportado' : '❌ No soportado'}</p>
+                    <p className="font-medium">{brand.supportsSoC ? '✅ Soportado' : brand.chargeType === "AC" && resolveChargerProfilePrefill(brand).requiresConnectorSelection ? 'Manual / estimado' : '❌ No soportado'}</p>
                   </div>
                   <div className="p-2 bg-background rounded">
                     <p className="text-muted-foreground">Medición Potencia</p>
@@ -1414,7 +1415,8 @@ export default function AdminStations() {
                   const defaultPower = value.includes("CCS") ? 150 : 
                                       value === "CHADEMO" ? 50 : 
                                       value === "TESLA" ? 250 : 22;
-                  setNewConnector({...newConnector, type: value, powerKw: defaultPower});
+                  const profile = chargerBrands?.find((brand: any) => brand.id === selectedBrandId);
+                  setNewConnector({...newConnector, type: value, powerKw: resolveConnectorTypePower(profile, value, defaultPower)});
                 }}
               >
                 <SelectTrigger>
@@ -1434,7 +1436,9 @@ export default function AdminStations() {
               <Input 
                 type="number" 
                 value={newConnector.powerKw}
-                onChange={(e) => setNewConnector({...newConnector, powerKw: parseInt(e.target.value) || 0})}
+                min="0"
+                step="0.1"
+                onChange={(e) => setNewConnector({...newConnector, powerKw: parseFloat(e.target.value) || 0})}
               />
             </div>
             <div className="space-y-2">
@@ -1627,7 +1631,9 @@ export default function AdminStations() {
                   <Input 
                     type="number" 
                     value={newConnector.powerKw}
-                    onChange={(e) => setNewConnector({...newConnector, powerKw: parseInt(e.target.value) || 0})}
+                    min="0"
+                    step="0.1"
+                    onChange={(e) => setNewConnector({...newConnector, powerKw: parseFloat(e.target.value) || 0})}
                   />
                 </div>
                 <div className="space-y-2">
