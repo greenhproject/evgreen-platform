@@ -2,6 +2,7 @@ import { useState, useEffect, memo, useCallback, useRef } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { resolveChargerProfilePrefill, resolveConnectorTypePower } from "@shared/charger-profile-prefill";
+import { StationFormDialogContent } from "@/components/StationFormDialogContent";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -731,12 +732,12 @@ export default function AdminStations() {
             <SelectTrigger>
               <SelectValue placeholder="Selecciona marca y modelo (opcional)" />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent className="z-[60] max-w-[calc(100vw-2rem)] [&_[data-slot=select-item]]:min-h-11 [&_[data-slot=select-item]]:whitespace-normal [&_[data-slot=select-item]>span:last-child]:min-w-0 [&_[data-slot=select-item]>span:last-child]:break-words">
               <SelectItem value="none">Sin perfil específico (Genérico)</SelectItem>
               {chargerBrands.map((brand: any) => (
                 <SelectItem key={brand.id} value={brand.id.toString()}>
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium">{brand.displayName}</span>
+                  <div className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-2">
+                    <span className="break-words font-medium">{brand.displayName}</span>
                     <span className="text-xs text-muted-foreground">
                       {brand.chargeType} · {brand.defaultPowerKw} kW · OCPP {brand.ocppVersion}
                     </span>
@@ -752,7 +753,7 @@ export default function AdminStations() {
               (typeof brand.supportedMeasurands === 'string' ? JSON.parse(brand.supportedMeasurands) : brand.supportedMeasurands) : [];
             return (
               <div className="p-4 bg-primary/5 border border-primary/20 rounded-lg space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <p className="font-semibold text-sm">{brand.displayName}</p>
                     <p className="text-xs text-muted-foreground">{brand.brand} · {brand.model}</p>
@@ -798,7 +799,7 @@ export default function AdminStations() {
         <h3 className="font-semibold text-sm text-muted-foreground uppercase tracking-wide">
           Información Básica
         </h3>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label>Nombre *</Label>
             <Input 
@@ -817,7 +818,7 @@ export default function AdminStations() {
               disabled={isEdit}
             />
           </div>
-          <div className="col-span-2 space-y-2">
+          <div className="sm:col-span-2 space-y-2">
             <Label>Descripción</Label>
             <Textarea 
               placeholder="Descripción de la estación (opcional)" 
@@ -826,7 +827,7 @@ export default function AdminStations() {
               rows={2}
             />
           </div>
-          <div className="col-span-2 space-y-2">
+          <div className="sm:col-span-2 space-y-2">
             <Label>Dirección *</Label>
             <Input 
               placeholder="Dirección completa" 
@@ -863,7 +864,7 @@ export default function AdminStations() {
               🌐 Zona Horaria
             </Label>
             <select
-              className="w-full h-9 rounded-md border border-input bg-background px-3 py-1 text-sm"
+              className="h-11 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-base sm:text-sm"
               value={formData.timezone}
               onChange={(e) => setFormData({...formData, timezone: e.target.value})}
             >
@@ -884,7 +885,7 @@ export default function AdminStations() {
           </div>
           
           {/* Selector de Zona Premium */}
-          <div className="space-y-2 col-span-2">
+          <div className="space-y-2 sm:col-span-2">
             <Label className="flex items-center gap-2">
               <Crown className="w-4 h-4 text-yellow-500" />
               Zona de Ubicación
@@ -896,7 +897,7 @@ export default function AdminStations() {
               <SelectTrigger>
                 <SelectValue placeholder="Selecciona la zona" />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className="z-[60] max-w-[calc(100vw-2rem)] [&_[data-slot=select-item]]:min-h-11 [&_[data-slot=select-item]]:whitespace-normal [&_[data-slot=select-item]>span:last-child]:min-w-0 [&_[data-slot=select-item]>span:last-child]:break-words">
                 {PREMIUM_ZONES.map((zone) => (
                   <SelectItem key={zone.value} value={zone.value}>
                     <div className="flex items-center justify-between w-full">
@@ -911,7 +912,7 @@ export default function AdminStations() {
             </Select>
             {formData.premiumZone && (
               <div className="p-3 bg-muted/50 rounded-lg">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <p className="text-sm font-medium">
                       {PREMIUM_ZONES.find(z => z.value === formData.premiumZone)?.label}
@@ -920,7 +921,7 @@ export default function AdminStations() {
                       {PREMIUM_ZONES.find(z => z.value === formData.premiumZone)?.description}
                     </p>
                   </div>
-                  <div className="text-right">
+                  <div className="text-left sm:text-right">
                     <p className="text-xs text-muted-foreground">Fee adicional</p>
                     <p className="font-semibold text-yellow-600">
                       {(() => {
@@ -974,12 +975,13 @@ export default function AdminStations() {
               <img 
                 src={imagePreview || formData.imageUrl} 
                 alt="Vista previa" 
-                className="w-full h-48 object-cover rounded-lg border border-border"
+                className="aspect-[4/3] w-full max-h-72 rounded-xl border border-border bg-muted/30 object-contain"
               />
               <Button
                 variant="destructive"
                 size="icon"
-                className="absolute top-2 right-2 h-7 w-7"
+                className="absolute right-2 top-2 h-11 w-11"
+                aria-label="Quitar foto de la estación"
                 onClick={() => {
                   setImageFile(null);
                   setImagePreview(null);
@@ -990,8 +992,8 @@ export default function AdminStations() {
               </Button>
             </div>
           )}
-          <div className="flex items-center gap-3">
-            <label className="flex-1">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <label className="w-full min-w-0 flex-1">
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
@@ -1009,8 +1011,8 @@ export default function AdminStations() {
                 }}
               />
               <div className="flex items-center justify-center gap-2 px-4 py-3 border-2 border-dashed border-muted-foreground/30 rounded-lg cursor-pointer hover:border-primary/50 hover:bg-primary/5 transition-colors">
-                <ImagePlus className="w-5 h-5 text-muted-foreground" />
-                <span className="text-sm text-muted-foreground">
+                <ImagePlus className="h-5 w-5 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 text-center text-sm text-muted-foreground">
                   {imagePreview || formData.imageUrl ? "Cambiar foto" : "Seleccionar foto de la estación"}
                 </span>
               </div>
@@ -1018,6 +1020,7 @@ export default function AdminStations() {
             {isEdit && imageFile && (
               <Button
                 size="sm"
+                className="min-h-11 w-full sm:w-auto"
                 disabled={uploadImageMutation.isPending}
                 onClick={async () => {
                   if (!imageFile || !editingStation) return;
@@ -1062,7 +1065,7 @@ export default function AdminStations() {
             Estado
           </h3>
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
+            <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/50 p-3">
               <div>
                 <Label>Estación Activa</Label>
                 <p className="text-xs text-muted-foreground">Habilitar o deshabilitar la estación</p>
@@ -1072,7 +1075,7 @@ export default function AdminStations() {
                 onCheckedChange={(checked) => setFormData({...formData, isActive: checked})}
               />
             </div>
-            <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
+            <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/50 p-3">
               <div>
                 <Label>Estación Pública</Label>
                 <p className="text-xs text-muted-foreground">Visible para todos los usuarios</p>
@@ -1116,9 +1119,10 @@ export default function AdminStations() {
             const dayData = formData.operatingHours[key] || { open: '06:00', close: '22:00' };
             const isClosed = dayData.closed || false;
             return (
-              <div key={key} className="flex items-center gap-3 p-2 bg-muted/30 rounded-lg">
-                <span className="w-24 text-sm font-medium">{label}</span>
+              <div key={key} className="grid grid-cols-2 gap-3 rounded-xl bg-muted/30 p-3 sm:flex sm:items-center">
+                <span className="min-w-0 self-center text-sm font-medium sm:w-24">{label}</span>
                 <Switch
+                  className="justify-self-end sm:justify-self-auto"
                   checked={!isClosed}
                   onCheckedChange={(checked) => {
                     setFormData({
@@ -1133,7 +1137,7 @@ export default function AdminStations() {
                   }}
                 />
                 {!isClosed ? (
-                  <div className="flex items-center gap-2 flex-1">
+                  <div className="col-span-2 flex min-w-0 items-center gap-2 sm:flex-1">
                     <Input
                       type="time"
                       value={dayData.open}
@@ -1144,7 +1148,7 @@ export default function AdminStations() {
                           [key]: { ...dayData, open: e.target.value },
                         },
                       })}
-                      className="w-28 h-8 text-xs"
+                      className="h-11 w-full min-w-0 flex-1 text-base sm:w-28 sm:flex-none sm:text-sm"
                     />
                     <span className="text-muted-foreground">a</span>
                     <Input
@@ -1157,7 +1161,7 @@ export default function AdminStations() {
                           [key]: { ...dayData, close: e.target.value },
                         },
                       })}
-                      className="w-28 h-8 text-xs"
+                      className="h-11 w-full min-w-0 flex-1 text-base sm:w-28 sm:flex-none sm:text-sm"
                     />
                   </div>
                 ) : (
@@ -1203,7 +1207,7 @@ export default function AdminStations() {
           <p className="text-xs font-semibold text-blue-400 mb-1">Reparto del Neto (EVGreen + Inversionista = 100%)</p>
           <p className="text-[10px] text-muted-foreground">Estos porcentajes se aplican sobre el neto después de descontar el aliado comercial.</p>
         </div>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label className="text-xs">% EVGreen (Gestor)</Label>
             <div className="relative">
@@ -1249,7 +1253,7 @@ export default function AdminStations() {
           <p className="text-xs font-semibold text-amber-400 mb-1">% Aliado Comercial (sobre Margen Bruto)</p>
           <p className="text-[10px] text-muted-foreground">Este porcentaje se descuenta primero del margen bruto (ingresos - costo energía). El restante se reparte entre EVGreen e Inversionista.</p>
         </div>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label className="text-xs">% Aliado Comercial</Label>
             <div className="relative">
@@ -1276,11 +1280,11 @@ export default function AdminStations() {
           const isValid = isEvInvValid && isHostValid;
           return (
             <div className={`p-3 rounded-lg text-xs space-y-1 ${isValid ? 'bg-green-500/10 text-green-600' : 'bg-red-500/10 text-red-600'}`}>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-start justify-between gap-2">
                 <span>EVGreen + Inversionista: {evInvTotal.toFixed(1)}%</span>
                 <span>{isEvInvValid ? '✓ Suma 100%' : '✗ Deben sumar 100%'}</span>
               </div>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-start justify-between gap-2">
                 <span>Aliado Comercial: {hostPct.toFixed(1)}% (sobre margen bruto)</span>
                 <span>{isHostValid ? '✓ Válido (0-50%)' : '✗ Máximo 50%'}</span>
               </div>
@@ -1288,7 +1292,7 @@ export default function AdminStations() {
           );
         })()}
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <Label className="text-xs">Costo compra energía (COP/kWh)</Label>
             <div className="relative">
@@ -1310,7 +1314,7 @@ export default function AdminStations() {
         {parseFloat(formData.hostSharePercent || "0") > 0 && (
           <div className="space-y-3 p-4 border border-dashed rounded-lg">
             <h4 className="text-xs font-semibold text-muted-foreground uppercase">Datos del Aliado Comercial</h4>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label className="text-xs">Nombre del Aliado</Label>
                 <Input
@@ -1335,7 +1339,7 @@ export default function AdminStations() {
               <p className="text-xs text-muted-foreground mb-3">
                 <span className="font-medium text-foreground">Modelo de liquidación de ocupación</span> — Cuando el EV ocupa el slot post-carga, EVGreen cobra al usuario la tarifa app y transfiere al aliado la tarifa de parqueadero. El diferencial queda para EVGreen.
               </p>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label className="text-xs">Tarifa parqueadero aliado (COP/min)</Label>
                   <Input
@@ -1381,14 +1385,14 @@ export default function AdminStations() {
               {connectors.map((connector) => (
                 <div 
                   key={connector.id} 
-                  className="flex items-center justify-between p-3 bg-muted/50 rounded-lg"
+                  className="flex items-center justify-between gap-3 rounded-lg bg-muted/50 p-3"
                 >
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
                       <Zap className="w-5 h-5 text-primary" />
                     </div>
                     <div>
-                      <div className="font-medium">{getConnectorLabel(connector.type)}</div>
+                      <div className="break-words font-medium">{getConnectorLabel(connector.type)}</div>
                       <div className="text-sm text-muted-foreground">
                         {connector.powerKw} kW × {connector.quantity} unidad(es)
                       </div>
@@ -1397,6 +1401,8 @@ export default function AdminStations() {
                   <Button 
                     variant="ghost" 
                     size="icon"
+                    className="h-11 w-11 shrink-0"
+                    aria-label="Quitar conector nuevo"
                     onClick={() => removeConnector(connector.id)}
                   >
                     <X className="w-4 h-4" />
@@ -1406,7 +1412,7 @@ export default function AdminStations() {
             </div>
           )}
 
-          <div className="grid grid-cols-4 gap-3 p-4 border border-dashed rounded-lg">
+          <div className="grid grid-cols-1 gap-3 rounded-xl border border-dashed p-3 sm:grid-cols-2 sm:p-4 xl:grid-cols-4">
             <div className="space-y-2">
               <Label className="text-xs">Tipo de Conector</Label>
               <Select 
@@ -1422,7 +1428,7 @@ export default function AdminStations() {
                 <SelectTrigger>
                   <SelectValue placeholder="Seleccionar tipo" />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent className="z-[60] max-w-[calc(100vw-2rem)] [&_[data-slot=select-item]]:min-h-11 [&_[data-slot=select-item]]:whitespace-normal [&_[data-slot=select-item]>span:last-child]:min-w-0 [&_[data-slot=select-item]>span:last-child]:break-words">
                   {CONNECTOR_TYPES.map((type) => (
                     <SelectItem key={type.value} value={type.value}>
                       {type.label}
@@ -1484,9 +1490,9 @@ export default function AdminStations() {
               {editingStation.evses.map((evse: any, index: number) => (
                 <div 
                   key={evse.id || index} 
-                  className="flex items-center justify-between p-3 bg-muted/50 rounded-lg gap-2"
+                  className="flex flex-col gap-3 rounded-xl bg-muted/50 p-3 sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <div className="flex items-center gap-3 flex-1 min-w-0">
+                  <div className="flex w-full min-w-0 flex-1 items-center gap-3">
                     <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
                       <Zap className="w-5 h-5 text-primary" />
                     </div>
@@ -1499,7 +1505,7 @@ export default function AdminStations() {
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
                     <Select
                       value={evse.status}
                       onValueChange={async (newStatus) => {
@@ -1516,10 +1522,10 @@ export default function AdminStations() {
                         }));
                       }}
                     >
-                      <SelectTrigger className="w-[110px] h-8 text-xs">
+                      <SelectTrigger className="h-11 min-w-0 flex-1 text-sm sm:w-[150px]">
                         <SelectValue />
                       </SelectTrigger>
-                      <SelectContent>
+                      <SelectContent className="z-[60] max-w-[calc(100vw-2rem)] [&_[data-slot=select-item]]:min-h-11 [&_[data-slot=select-item]]:whitespace-normal [&_[data-slot=select-item]>span:last-child]:min-w-0 [&_[data-slot=select-item]>span:last-child]:break-words">
                         <SelectItem value="AVAILABLE">Disponible</SelectItem>
                         <SelectItem value="UNAVAILABLE">No disponible</SelectItem>
                         <SelectItem value="FAULTED">Con falla</SelectItem>
@@ -1530,7 +1536,8 @@ export default function AdminStations() {
                         <Button 
                           variant="ghost" 
                           size="icon"
-                          className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+                          className="h-11 w-11 shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                          aria-label="Eliminar conector"
                         >
                           <Trash2 className="w-4 h-4" />
                         </Button>
@@ -1575,12 +1582,12 @@ export default function AdminStations() {
                   key={connector.id} 
                   className="flex items-center justify-between p-3 bg-green-500/10 border border-green-500/30 rounded-lg"
                 >
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-lg bg-green-500/20 flex items-center justify-center">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-green-500/20">
                       <Zap className="w-5 h-5 text-green-500" />
                     </div>
                     <div>
-                      <div className="font-medium text-green-400">{getConnectorLabel(connector.type)}</div>
+                      <div className="break-words font-medium text-green-400">{getConnectorLabel(connector.type)}</div>
                       <div className="text-sm text-muted-foreground">
                         {connector.powerKw} kW × {connector.quantity} unidad(es)
                       </div>
@@ -1589,6 +1596,8 @@ export default function AdminStations() {
                   <Button 
                     variant="ghost" 
                     size="icon"
+                    className="h-11 w-11 shrink-0"
+                    aria-label="Quitar conector nuevo"
                     onClick={() => removeConnector(connector.id)}
                   >
                     <X className="w-4 h-4" />
@@ -1616,7 +1625,7 @@ export default function AdminStations() {
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder="Seleccionar tipo" />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent className="z-[60] max-w-[calc(100vw-2rem)] [&_[data-slot=select-item]]:min-h-11 [&_[data-slot=select-item]]:whitespace-normal [&_[data-slot=select-item]>span:last-child]:min-w-0 [&_[data-slot=select-item]>span:last-child]:break-words">
                     {CONNECTOR_TYPES.map((type) => (
                       <SelectItem key={type.value} value={type.value}>
                         {type.label} ({type.power})
@@ -1666,15 +1675,15 @@ export default function AdminStations() {
   );
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
+    <div className="min-w-0 space-y-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold">Estaciones de Carga</h1>
           <p className="text-muted-foreground">
             Gestiona todas las estaciones de la red Green EV
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Toggle Lista / Mapa */}
           <div className="flex gap-1 bg-muted rounded-lg p-1">
             <button
@@ -1706,14 +1715,11 @@ export default function AdminStations() {
               Nueva estación
             </Button>
           </DialogTrigger>
-          <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>Crear nueva estación</DialogTitle>
-            </DialogHeader>
-            
-            {renderStationForm(false)}
-
-            <div className="flex justify-end gap-2 mt-6">
+          <StationFormDialogContent
+            open={showCreateDialog}
+            title="Crear nueva estación"
+            description="Completa la información y añade los conectores de tu estación."
+            actions={<>
               <Button variant="outline" onClick={() => {
                 setShowCreateDialog(false);
                 resetForm();
@@ -1726,8 +1732,10 @@ export default function AdminStations() {
               >
                 {createStationMutation.isPending ? "Creando..." : "Crear estación"}
               </Button>
-            </div>
-          </DialogContent>
+            </>}
+          >
+            {renderStationForm(false)}
+          </StationFormDialogContent>
         </Dialog>
 
         {/* Diálogo de Editar */}
@@ -1738,14 +1746,11 @@ export default function AdminStations() {
             resetForm();
           }
         }}>
-          <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>Editar estación: {editingStation?.name}</DialogTitle>
-            </DialogHeader>
-            
-            {renderStationForm(true)}
-
-            <div className="flex justify-end gap-2 mt-6">
+          <StationFormDialogContent
+            open={showEditDialog}
+            title="Editar estación"
+            description={editingStation?.name || "Actualiza la información y los conectores de tu estación."}
+            actions={<>
               <Button variant="outline" onClick={() => {
                 setShowEditDialog(false);
                 setEditingStation(null);
@@ -1759,14 +1764,16 @@ export default function AdminStations() {
               >
                 {updateStationMutation.isPending ? "Guardando..." : "Guardar cambios"}
               </Button>
-            </div>
-          </DialogContent>
+            </>}
+          >
+            {renderStationForm(true)}
+          </StationFormDialogContent>
         </Dialog>
         </div>
       </div>
 
       {/* Estadísticas - Usando estado real de conexión OCPP */}
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Card className="p-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
