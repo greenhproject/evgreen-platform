@@ -20,7 +20,7 @@ export type OperationalSocSession = {
   transactionId: number;
   soc: number | null;
   socSource: "charger" | "manual" | "power_detection" | "none" | string;
-  currentKwh: number | string;
+  currentKwh: number | string | null;
   currentPower?: number | null;
   manualSoc?: number | null;
   manualBatteryCapacityKwh?: number | null;
@@ -81,6 +81,9 @@ export function OperationalSocPanel({
 
   const currentSoc = session.soc;
   const currentKwh = parseNumber(session.currentKwh);
+  const hasEnergyReading = session.currentKwh !== null && session.currentKwh !== undefined
+    && String(session.currentKwh).trim() !== "" && Number.isFinite(Number(session.currentKwh))
+    && Number(session.currentKwh) >= 0;
   const currentPower = parseNumber(session.currentPower);
   const energySinceCalibration = parseNumber(session.energySinceCalibrationKwh);
   const effectiveCapacity = parseNumber(session.manualSocEffectiveCapacityKwh);
@@ -147,7 +150,7 @@ export function OperationalSocPanel({
                   {sourceLabel}
                 </Badge>
                 <span className={cn("text-[10px]", dark ? "text-gray-400" : "text-muted-foreground")}>
-                  {currentKwh.toFixed(2)} kWh
+                  {hasEnergyReading ? `${currentKwh.toFixed(2)} kWh` : "Energía pendiente"}
                   {currentPower > 0 ? ` · ${currentPower.toFixed(1)} kW` : ""}
                 </span>
               </div>

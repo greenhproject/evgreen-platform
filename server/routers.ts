@@ -8679,10 +8679,13 @@ const nocRouter = router({
     const { chargingStations, evses, transactions, users: usersTable } = await import("../drizzle/schema");
     const { desc, gte, count, sum, eq: eqOp, and: andOp, inArray } = await import("drizzle-orm");
 
+    const { getNocEnergyWindows, resolveNocSessionEnergy, resolveNocSessionPower, sumNocPeriodEnergy } = await import("./noc/noc-energy");
+    const { parseUtcTimestamp, getStationDateTimeParts } = await import("../shared/station-timezone");
     const now = new Date();
-    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const startOfWeek = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    const windows = getNocEnergyWindows(now);
+    const startOfDay = windows.today;
+    const startOfMonth = windows.month;
+    const startOfWeek = windows.week;
     // Strings para queries raw SQL (MySQL format)
     const toMySQLDate = (d: Date) => d.toISOString().slice(0, 19).replace('T', ' ');
     const startOfDayStr = toMySQLDate(startOfDay);
@@ -8707,11 +8710,17 @@ const nocRouter = router({
     for (const c of csmsConns) connectedIds.add(c.ocppIdentity);
     for (const c of liveConnections) if (c.isConnected) connectedIds.add(c.ocppIdentity);
 
-    // Transacciones activas (IN_PROGRESS)
-    const activeTxs = scopedStationIds.length > 0
+    // Una sola lista de IDs/estados evita sumar otra vez una sesión que finaliza
+    // durante el snapshot. Incluye los cruces de día/mes, no sólo los inicios.
+    const earliestEnergyWindow = new Date(Math.min(startOfMonth.getTime(), startOfWeek.getTime()));
+    const energyTransactions = scopedStationIds.length > 0
       ? await dbInst.select().from(transactions)
-        .where(andOp(eqOp(transactions.status, "IN_PROGRESS"), inArray(transactions.stationId, scopedStationIds)))
+        .where(andOp(
+          inArray(transactions.stationId, scopedStationIds),
+          sql`(${transactions.status} = 'IN_PROGRESS' OR (${transactions.status} = 'COMPLETED' AND (${transactions.startTime} >= ${toMySQLDate(earliestEnergyWindow)} OR ${transactions.endTime} >= ${toMySQLDate(earliestEnergyWindow)})))`,
+        ))
       : [];
+    const activeTxs = energyTransactions.filter(tx => tx.status === "IN_PROGRESS");
     const transactionScopeCondition = scope.mode === "organization"
       ? (scopedStationIds.length > 0
         ? inArray(transactions.stationId, scopedStationIds)
@@ -8721,10 +8730,43 @@ const nocRouter = router({
     // Potencia real de sesiones activas (desde memoria — MeterValues en tiempo real)
     const liveSessionPower = getAllActiveSessionsPower();
 
-    // Fallback: si la sesión no está en memoria (reinicio del servidor), buscar último MeterValue en BD
-    // Solo para transacciones sin datos en memoria
+    // Lecturas en lote: activas y finalizadas que cruzan un corte. Los históricos
+    // íntegros usan su kWh registrado, sin reescribir la facturación.
+    const energySampleIds = energyTransactions.filter(tx => tx.status === "IN_PROGRESS"
+      || Object.values(windows).some(from => parseUtcTimestamp(tx.startTime).getTime() < from.getTime()
+        && tx.endTime && parseUtcTimestamp(tx.endTime).getTime() >= from.getTime())).map(tx => tx.id);
+    const { meterValues: energyMeterValues } = await import("../drizzle/schema");
+    const energySamplesByTx = new Map<number, Array<{ timestamp: string; energyKwh: string | null }>>();
+    const energyTxById = new Map(energyTransactions.map(tx => [tx.id, tx]));
+    if (energySampleIds.length > 0) {
+      const rows = await dbInst.select({ transactionId: energyMeterValues.transactionId,
+        evseId: energyMeterValues.evseId, timestamp: energyMeterValues.timestamp,
+        energyKwh: energyMeterValues.energyKwh, measurand: energyMeterValues.measurand,
+      }).from(energyMeterValues).where(inArray(energyMeterValues.transactionId, energySampleIds));
+      for (const row of rows) {
+        if (row.evseId !== energyTxById.get(row.transactionId)?.evseId
+          || (row.measurand && row.measurand !== "Energy.Active.Import.Register")) continue;
+        const samples = energySamplesByTx.get(row.transactionId) ?? [];
+        samples.push({ timestamp: row.timestamp, energyKwh: row.energyKwh });
+        energySamplesByTx.set(row.transactionId, samples);
+      }
+    }
+    const energyPowerByTx = new Map(energyTransactions.map(tx => {
+      const power = Number(allEvses.find(e => e.id === tx.evseId)?.powerKw);
+      return [tx.id, Number.isFinite(power) && power > 0 ? power : 150] as const;
+    }));
+    const currentEnergyByTx = new Map(activeTxs.map(tx => [tx.id, resolveNocSessionEnergy(
+      tx, energySamplesByTx.get(tx.id) ?? [], energyPowerByTx.get(tx.id), liveSessionPower.get(tx.id), now,
+    )]));
+    const periodEnergyInput = { transactions: energyTransactions, samples: energySamplesByTx,
+      powers: energyPowerByTx, live: liveSessionPower, until: now };
+    const todayEnergy = sumNocPeriodEnergy({ ...periodEnergyInput, from: startOfDay });
+    const monthEnergy = sumNocPeriodEnergy({ ...periodEnergyInput, from: startOfMonth });
+    const weekEnergy = sumNocPeriodEnergy({ ...periodEnergyInput, from: startOfWeek });
+
+    // Comparar memoria y persistencia también cuando otra instancia tiene una
+    // lectura más reciente. Un cero medido no debe revivir una potencia antigua.
     const txIdsWithoutLiveData = activeTxs
-      .filter(tx => !liveSessionPower.has(tx.id))
       .map(tx => tx.id);
     const fallbackTelemetryMap = new Map<number, {
       currentPower: number;
@@ -8752,12 +8794,16 @@ const nocRouter = router({
               soc: lastMv[0].soc !== null && lastMv[0].soc !== undefined
                 ? Number(lastMv[0].soc)
                 : null,
-              lastMeterUpdate: lastMv[0].timestamp ? new Date(lastMv[0].timestamp) : null,
+              lastMeterUpdate: lastMv[0].timestamp ? parseUtcTimestamp(lastMv[0].timestamp) : null,
             });
           }
         }
       } catch { /* fallback silencioso */ }
     }
+
+    const currentPowerByTx = new Map(activeTxs.map(tx => [tx.id, resolveNocSessionPower(
+      liveSessionPower.get(tx.id), fallbackTelemetryMap.get(tx.id), now,
+    )]));
 
     // KPIs del día
     const todayStats = await dbInst.select({
@@ -8843,7 +8889,7 @@ const nocRouter = router({
           : [];
         const byHour = new Map<number, { sessions: number; revenue: number; kwh: number }>();
         for (const row of scopedRows) {
-          const hour = new Date(row.startTime).getHours();
+          const hour = getStationDateTimeParts(row.startTime, "America/Bogota").hour;
           const current = byHour.get(hour) ?? { sessions: 0, revenue: 0, kwh: 0 };
           current.sessions += 1;
           current.revenue += parseFloat(row.totalCost?.toString() || "0");
@@ -8858,10 +8904,10 @@ const nocRouter = router({
         }));
       } else {
         const hourlyRaw = await dbInst.execute(sql`
-          SELECT HOUR(startTime) as hour, COUNT(*) as sessions, SUM(totalCost) as revenue, SUM(kwhConsumed) as kwh
+          SELECT HOUR(DATE_SUB(startTime, INTERVAL 5 HOUR)) as hour, COUNT(*) as sessions, SUM(totalCost) as revenue, SUM(kwhConsumed) as kwh
           FROM transactions
           WHERE status = 'COMPLETED' AND startTime >= ${startOfDayStr}
-          GROUP BY HOUR(startTime)
+          GROUP BY HOUR(DATE_SUB(startTime, INTERVAL 5 HOUR))
           ORDER BY hour
         `);
         hourlyData = ((hourlyRaw as any)[0] || []) as Array<{ hour: number; sessions: number; revenue: string; kwh: string }>;
@@ -8904,14 +8950,7 @@ const nocRouter = router({
       const totalPowerKw = chargingEvses.reduce((sum, e) => {
         const tx = activeTxByEvse.get(e.id);
         if (!tx) return sum;
-        // 1. Potencia real desde sesión en memoria (MeterValues en tiempo real)
-        const liveData = liveSessionPower.get(tx.id);
-        if (liveData && liveData.currentPower > 0) return sum + liveData.currentPower;
-        // 2. Fallback: último MeterValue desde BD (si el servidor se reinició)
-        const fallbackPower = fallbackTelemetryMap.get(tx.id)?.currentPower;
-        if (fallbackPower && fallbackPower > 0) return sum + fallbackPower;
-        // 3. Último recurso: potencia nominal del EVSE (estática)
-        return sum + parseFloat(e.powerKw?.toString() || "0");
+        return sum + (currentPowerByTx.get(tx.id) ?? 0);
       }, 0);
 
       // Determinar estado general de la estación
@@ -8954,11 +8993,9 @@ const nocRouter = router({
             const tx = activeTxByEvse.get(e.id)!;
             const liveData = liveSessionPower.get(tx.id);
             const fallbackTelemetry = fallbackTelemetryMap.get(tx.id);
-            const fallbackPower = fallbackTelemetry?.currentPower;
-            const realPower = (liveData && liveData.currentPower > 0)
-              ? liveData.currentPower
-              : (fallbackPower && fallbackPower > 0 ? fallbackPower : 0);
-            const currentKwh = liveData?.currentKwh ?? parseFloat(tx.kwhConsumed?.toString() || "0");
+            const realPower = currentPowerByTx.get(tx.id) ?? null;
+            const energyResolution = currentEnergyByTx.get(tx.id);
+            const currentKwh = energyResolution?.kwh ?? null;
             const chargerSoc = liveData?.soc ?? fallbackTelemetry?.soc ?? null;
             const manualSoc = liveData?.manualSoc
               ?? (tx.manualSoc !== null && tx.manualSoc !== undefined ? Number(tx.manualSoc) : null);
@@ -8984,16 +9021,19 @@ const nocRouter = router({
               chargerSoc,
               manualSoc,
               batteryCapacityKwh: manualSocEffectiveCapacityKwh ?? manualBatteryCapacityKwh,
-              currentEnergyKwh: currentKwh,
+              currentEnergyKwh: currentKwh ?? 0,
               calibrationEnergyKwh: manualSocCalibrationKwh,
               chargeCompleteDetected: liveData?.chargeCompleteDetected ?? false,
             });
             return {
               id: tx.id,
-              kwhConsumed: currentKwh.toFixed(4),
+              transactionId: tx.id,
+              kwhConsumed: currentKwh === null ? null : currentKwh.toFixed(4),
+              currentKwh,
+              energySource: energyResolution?.source ?? "unavailable",
               totalCost: scope.canViewFinancials ? tx.totalCost : null,
               startTime: tx.startTime,
-              currentPower: Math.round(realPower * 10) / 10,
+              currentPower: realPower === null ? null : Math.round(realPower * 10) / 10,
               soc: operationalSoc.soc,
               socSource: operationalSoc.source,
               manualSoc,
@@ -9042,20 +9082,26 @@ const nocRouter = router({
         chargingStations: chargingStationsCount,
         activeSessionsCount,
         totalPowerDelivering: Math.round(totalPowerDelivering * 10) / 10,
+        powerPendingSessions: Array.from(currentPowerByTx.values()).filter(power => power === null).length,
+        activeSessionsKwh: Math.round(Array.from(currentEnergyByTx.values()).reduce((total, energy) => total + (energy.kwh ?? 0), 0) * 10_000) / 10_000,
+        energyPendingSessions: Array.from(currentEnergyByTx.values()).filter(energy => energy.kwh === null).length,
         today: {
           sessions: Number(todayStats[0]?.count || 0),
-          kwh: parseFloat(todayStats[0]?.totalKwh?.toString() || "0"),
+          kwh: todayEnergy.kwh,
+          energyPendingSessions: todayEnergy.pendingSessions,
           revenue: scope.canViewFinancials ? parseFloat((todayStats[0] as any)?.totalRevenue?.toString() || "0") : null,
           platformFee: scope.canViewFinancials ? parseFloat((todayStats[0] as any)?.platformFee?.toString() || "0") : null,
         },
         week: {
           sessions: Number(weekStats[0]?.count || 0),
-          kwh: parseFloat(weekStats[0]?.totalKwh?.toString() || "0"),
+          kwh: weekEnergy.kwh,
+          energyPendingSessions: weekEnergy.pendingSessions,
           revenue: scope.canViewFinancials ? parseFloat((weekStats[0] as any)?.totalRevenue?.toString() || "0") : null,
         },
         month: {
           sessions: Number(monthStats[0]?.count || 0),
-          kwh: parseFloat(monthStats[0]?.totalKwh?.toString() || "0"),
+          kwh: monthEnergy.kwh,
+          energyPendingSessions: monthEnergy.pendingSessions,
           revenue: scope.canViewFinancials ? parseFloat((monthStats[0] as any)?.totalRevenue?.toString() || "0") : null,
         },
       },

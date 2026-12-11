@@ -8,6 +8,7 @@ import { trpc } from "@/lib/trpc";
 import { MapView } from "@/components/Map";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { OperationalSocPanel } from "@/components/OperationalSocPanel";
+import { DEFAULT_STATION_TIMEZONE } from "@shared/station-timezone";
 
 // ─── tipos ────────────────────────────────────────────────────────────────────
 type StationStatus = "charging" | "available" | "offline" | "faulted" | "inactive";
@@ -61,10 +62,10 @@ function LiveClock() {
   return (
     <div className="text-right leading-tight">
       <div className="text-xl font-mono font-bold text-white tabular-nums">
-        {t.toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+        {t.toLocaleTimeString("es-CO", { timeZone: DEFAULT_STATION_TIMEZONE, hour: "2-digit", minute: "2-digit", second: "2-digit" })}
       </div>
       <div className="text-[10px] text-gray-400 capitalize">
-        {t.toLocaleDateString("es-CO", { weekday: "short", day: "numeric", month: "short" })}
+        {t.toLocaleDateString("es-CO", { timeZone: DEFAULT_STATION_TIMEZONE, weekday: "short", day: "numeric", month: "short" })}
       </div>
     </div>
   );
@@ -218,21 +219,19 @@ export default function TVDashboard() {
   const [countdown, setCountdown] = useState(15);
   const [isFS, setIsFS] = useState(false);
 
-  const { data, isLoading, refetch } = trpc.noc.getNetworkSnapshot.useQuery(undefined, {
+  const { data, isLoading, isError, refetch } = trpc.noc.getNetworkSnapshot.useQuery(undefined, {
     refetchInterval: 15_000,
     staleTime: 10_000,
   });
 
-  // countdown timer
+  // La consulta es el único scheduler: el contador no duplica el polling.
   useEffect(() => {
     const id = setInterval(() => {
-      setCountdown(prev => {
-        if (prev <= 1) { refetch(); return 15; }
-        return prev - 1;
-      });
+      setCountdown(prev => prev <= 1 ? 15 : prev - 1);
     }, 1000);
     return () => clearInterval(id);
-  }, [refetch]);
+  }, []);
+  useEffect(() => { setCountdown(15); }, [data?.timestamp]);
 
   // map markers
   useEffect(() => {
@@ -325,8 +324,8 @@ export default function TVDashboard() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Dot color="#22c55e" pulse />
-          <span className="text-[11px] text-green-400 font-medium">EN VIVO</span>
+          <Dot color={isError ? "#ef4444" : isLoading ? "#6b7280" : "#22c55e"} pulse={!isError && !isLoading} />
+          <span className={`text-[11px] font-medium ${isError ? "text-red-400" : "text-green-400"}`}>{isError ? "SIN ACTUALIZAR" : isLoading ? "CONECTANDO" : "EN VIVO"}</span>
           <span className="text-gray-600 text-xs">|</span>
           <span className="text-[11px] text-gray-500">↻ {countdown}s</span>
         </div>
@@ -350,21 +349,21 @@ export default function TVDashboard() {
       {/* ── KPI BAR ── */}
       <div className={`grid grid-cols-2 sm:grid-cols-3 ${canViewFinancials ? "lg:grid-cols-8" : "lg:grid-cols-6"} gap-2 px-3 py-2 border-b border-white/10 bg-[#06101e]`}>
         <KpiCard label="En línea"      value={String(kpis?.onlineStations ?? "—")}        sub={`de ${kpis?.totalStations ?? "—"}`}            color="#22c55e" icon="🟢" />
-        <KpiCard label="Cargando"      value={String(kpis?.chargingStations ?? "—")}       sub={`${kpis?.activeSessionsCount ?? 0} sesiones`}  color="#3b82f6" icon="⚡" />
-        <KpiCard label="Potencia"      value={`${kpis?.totalPowerDelivering ?? 0} kW`}     sub="ahora mismo"                                   color="#a78bfa" icon="🔋" />
+        <KpiCard label="Cargando"      value={String(kpis?.chargingStations ?? "—")}       sub={`${kpis?.activeSessionsCount ?? 0} sesiones · ${fmtKwh(kpis?.activeSessionsKwh ?? 0)}${kpis?.energyPendingSessions ? " · pendiente" : ""}`}  color="#3b82f6" icon="⚡" />
+        <KpiCard label="Potencia"      value={!kpis || (kpis.activeSessionsCount > 0 && kpis.powerPendingSessions === kpis.activeSessionsCount) ? "—" : `${kpis.totalPowerDelivering} kW`} sub={kpis?.powerPendingSessions ? "telemetría pendiente" : "ahora mismo"} color="#a78bfa" icon="🔋" />
         <KpiCard label="Alertas"       value={String((kpis?.offlineStations ?? 0) + (kpis?.faultedStations ?? 0))} sub={`${kpis?.offlineStations ?? 0} off · ${kpis?.faultedStations ?? 0} falla`} color={((kpis?.offlineStations ?? 0) + (kpis?.faultedStations ?? 0)) > 0 ? "#ef4444" : "#6b7280"} icon="⚠️" />
         {canViewFinancials && <KpiCard label="Hoy $" value={fmtCOP(kpis?.today.revenue ?? 0)} sub={`${kpis?.today.sessions ?? 0} sesiones`} color="#f59e0b" icon="💰" />}
-        <KpiCard label="Hoy kWh"       value={fmtKwh(kpis?.today.kwh ?? 0)}                sub="energía entregada"                             color="#06b6d4" icon="⚡" />
+        <KpiCard label="Hoy kWh"       value={kpis ? fmtKwh(kpis.today.kwh) : "—"}       sub={kpis?.today.energyPendingSessions ? "medida · datos pendientes" : "activas + finalizadas · Bogotá"} color="#06b6d4" icon="⚡" />
         {canViewFinancials && <KpiCard label="Mes $" value={fmtCOP(kpis?.month.revenue ?? 0)} sub={`${kpis?.month.sessions ?? 0} sesiones`} color="#10b981" icon="📅" />}
-        <KpiCard label="Mes kWh"       value={fmtKwh(kpis?.month.kwh ?? 0)}               sub={`${kpis?.week.sessions ?? 0} esta semana`}     color="#8b5cf6" icon="📊" />
+        <KpiCard label="Mes kWh"       value={kpis ? fmtKwh(kpis.month.kwh) : "—"}      sub={kpis?.month.energyPendingSessions ? "medida · datos pendientes" : "activas + finalizadas · Bogotá"} color="#8b5cf6" icon="📊" />
       </div>
 
       {/* ── MAIN: mapa + panel ── */}
-      {/* Mobile: stacked. Desktop: side-by-side */}
-      <div className="flex flex-col lg:flex-row" style={{ flex: "1 1 0", minHeight: 0, overflow: "hidden" }}>
+      {/* En móvil prioriza sesiones y permite scroll; TV conserva mapa + panel. */}
+      <div className="flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden" style={{ flex: "1 1 0", minHeight: 0 }}>
 
         {/* MAP — fills remaining height, never overflows */}
-        <div className="relative" style={{ flex: "1 1 0", minHeight: "300px", overflow: "hidden" }}>
+        <div className="relative order-2 lg:order-none flex-none lg:flex-1 h-[220px] lg:h-auto min-h-[220px] lg:min-h-[300px] overflow-hidden">
           <div className="w-full h-full relative">
             <MapView
               className="w-full h-full"
@@ -398,7 +397,7 @@ export default function TVDashboard() {
         </div>
 
         {/* STATION PANEL */}
-        <div className="border-t lg:border-t-0 lg:border-l border-white/10 bg-[#06101e] overflow-y-auto lg:w-[360px] lg:shrink-0" style={{ maxHeight: "100%" }}>
+        <div className="order-1 lg:order-none shrink-0 border-t lg:border-t-0 lg:border-l border-white/10 bg-[#06101e] overflow-y-visible lg:overflow-y-auto lg:max-h-full lg:w-[360px]">
           {/* sticky header */}
           <div className="sticky top-0 z-10 bg-[#06101e] border-b border-white/10 px-3 py-2 flex items-center justify-between">
             <span className="text-[10px] font-medium text-gray-400 uppercase tracking-wide">Estaciones ({stations.length})</span>
