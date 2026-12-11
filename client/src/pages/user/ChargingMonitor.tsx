@@ -16,6 +16,8 @@ import { useParams, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { ChargingGauge } from "@/components/ChargingGauge";
+import { ChargingImpact } from "@/components/ChargingImpact";
+import { obtenerIndicadorCarga } from "@shared/charging-session-display";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -117,7 +119,7 @@ function ChargingBanner({ userCity, userVehicleType }: { userCity?: string; user
     return (
       <div className="w-full rounded-xl overflow-hidden shadow-lg mb-4 bg-gradient-to-r from-emerald-500 to-teal-600 p-4">
         <div className="text-center text-white">
-          <p className="font-bold text-lg">Cargando tu vehículo con energía limpia</p>
+          <p className="font-bold text-lg">Cada carga impulsa la movilidad eléctrica</p>
           <p className="text-sm opacity-90">EVGreen - Movilidad sostenible</p>
         </div>
       </div>
@@ -470,26 +472,18 @@ export default function ChargingMonitor() {
     return null;
   }
   
-  // === CALCULAR PORCENTAJE PARA EL GAUGE ===
+  // === INDICADOR CONTEXTUAL: SOC MEDIDO O ENERGÍA DE LA SESIÓN ===
   const chargeMode = session.chargeMode as string;
   const isSimulation = (session as any).isSimulation;
-  const simulationProgress = (session as any).progress;
-  const realSoc = (session as any).soc; // SoC del vehículo (real, estimado o por detección de potencia)
-  const hasRealData = (session as any).hasRealMeterData;
-  const socSource = (session as any).socSource as string | undefined; // "charger" | "manual" | "power_detection" | "energy" | "none"
   const serverManualSoc = (session as any).manualSoc as number | null;
   const serverBatteryCapacity = (session as any).manualBatteryCapacityKwh as number | null;
   const chargeCompleteDetected = (session as any).chargeCompleteDetected as boolean | undefined;
-  const energyBasedSoc = (session as any).energyBasedSoc as number | null;
   const lowPowerMinutes = (session as any).lowPowerMinutes as number | null;
   const manualSocAvailable = (session as any).manualSocAvailable !== false;
-  const manualSocUnavailableReason = (session as any).manualSocUnavailableReason as string | null | undefined;
   const stopRequestStatus = (session as any).stopRequestStatus as string | undefined;
   const stopRequestMessage = (session as any).stopRequestMessage as string | undefined;
   const isStopFinalizing = stopRequestedInUi || stopRequestStatus === "REQUESTED" || stopRequestStatus === "ACCEPTED";
   const canRetryStop = stopRequestStatus === "REJECTED" || stopRequestStatus === "TIMED_OUT";
-  const energySinceCalibrationKwh = Number((session as any).energySinceCalibrationKwh || 0);
-  const manualSocCalibratedAt = (session as any).manualSocCalibratedAt as string | Date | null | undefined;
   const telemetryStatus = ((session as any).telemetryStatus || "unavailable") as ChargingTelemetryStatus;
   const telemetryAgeSeconds = (session as any).telemetryAgeSeconds as number | null;
   const telemetryAgeLabel = formatTelemetryAge(telemetryAgeSeconds);
@@ -505,40 +499,14 @@ export default function ChargingMonitor() {
   const isAcSession = (session as any).chargeType === "AC"
     || String(session.connectorType || "").toUpperCase().includes("AC");
   
-  let progressPercentage = 0;
-  
-  // El servidor es la única fuente de verdad para SOC real o estimado.
-  if (realSoc !== null && realSoc !== undefined) {
-    progressPercentage = realSoc;
-  } else if (isSimulation && typeof simulationProgress === 'number') {
-    // Simulación: usar progreso del simulador
-    const startBattery = session.startPercentage || 20;
-    if (chargeMode === "percentage") {
-      const targetBattery = session.targetPercentage || 100;
-      const batteryRange = targetBattery - startBattery;
-      progressPercentage = startBattery + (batteryRange * (simulationProgress / 100));
-    } else if (chargeMode === "full_charge") {
-      const batteryRange = 100 - startBattery;
-      progressPercentage = startBattery + (batteryRange * (simulationProgress / 100));
-    } else if (chargeMode === "fixed_amount") {
-      const batteryCapacity = 60;
-      const kwhDelivered = session.currentKwh || 0;
-      const percentAdded = (kwhDelivered / batteryCapacity) * 100;
-      progressPercentage = startBattery + percentAdded;
-    } else {
-      progressPercentage = simulationProgress;
-    }
-  } else {
-    // Sin SOC autoritativo: no inventar un porcentaje local que pueda disparar un auto-stop.
-    progressPercentage = 0;
-  }
-  
-  // Asegurar rango válido
-  if (isNaN(progressPercentage)) progressPercentage = 0;
-  progressPercentage = Math.min(100, Math.max(0, progressPercentage));
-  
-  // Redondear progressPercentage para display limpio
-  progressPercentage = Math.round(progressPercentage * 10) / 10;
+  const indicador = obtenerIndicadorCarga({
+    socMedido: (session as any).reportedSoc,
+    fechaSoc: (session as any).socSampleAt,
+    energiaSesionKwh: session.currentKwh,
+    tieneEnergiaMedida: (session as any).hasMeasuredSessionEnergy === true,
+    telemetria: telemetryStatus,
+    simulacion: isSimulation === true,
+  });
   
   // Detectar cuando SoC alcanza el objetivo y mostrar toast
   const targetPercentage = chargeMode === "percentage" ? (session.targetPercentage || 100) : 100;
@@ -555,6 +523,14 @@ export default function ChargingMonitor() {
   const displayPower = realPower;
   const hasPowerData = telemetryIsFresh && currentPowerSource !== "unavailable";
   const powerIsEstimated = currentPowerSource === "estimated_from_energy";
+  const hasRealElectricalMeasurements = voltage != null || currentAmp != null;
+  const hayEntregaActiva = !isStopFinalizing && (isSimulation || (hasPowerData && realPower > 0));
+  const estadoIndicador = isStopFinalizing ? "Finalizando con el cargador"
+    : indicador.lecturaAnterior ? "Última lectura recibida"
+    : hayEntregaActiva ? "Cargando"
+    : indicador.valor === null ? "Esperando datos"
+    : hasPowerData && realPower === 0 ? "Sin entrega de energía"
+    : "Sesión activa";
   
   return (
     <div className="min-h-screen bg-gradient-to-b from-background to-muted/30 pb-24">
@@ -576,7 +552,7 @@ export default function ChargingMonitor() {
         <div className="flex items-center justify-between mb-2">
           <Badge variant="secondary" className="bg-white/20 text-white border-0">
             <Zap className="w-3 h-3 mr-1" />
-            Carga en progreso
+            {isStopFinalizing ? "Finalizando carga" : "Sesión de carga"}
           </Badge>
           <Badge variant="outline" className="border-white/30 text-white">
             {chargeMode === "fixed_amount" 
@@ -600,20 +576,27 @@ export default function ChargingMonitor() {
       <div className="flex justify-center -mt-4">
         <div className="bg-background rounded-full p-4 shadow-xl">
           <ChargingGauge
-            percentage={progressPercentage}
-            targetPercentage={
-              chargeMode === "percentage" 
-                ? Math.round(session.targetPercentage || 100)
-                : chargeMode === "fixed_amount"
-                  ? Math.round(Math.min(100, (session.startPercentage || 20) + ((session.estimatedKwh / 60) * 100)))
-                  : 100
-            }
+            mode={indicador.modo}
+            percentage={indicador.modo === "soc" ? indicador.valor ?? 0 : undefined}
+            energyKwh={indicador.energiaKwh}
+            targetPercentage={targetPercentage}
             size={260}
             strokeWidth={18}
-            isCharging={true}
+            isCharging={hayEntregaActiva}
+            statusLabel={estadoIndicador}
+            isStale={indicador.lecturaAnterior}
+            isSimulation={isSimulation === true}
           />
         </div>
       </div>
+      <p className="mx-6 mt-2 text-center text-xs leading-relaxed text-muted-foreground">
+        {indicador.modo === "soc" ? "SoC real reportado por el vehículo vía OCPP."
+          : indicador.lecturaAnterior ? `Energía acumulada hasta la última lectura ${telemetryAgeLabel}.`
+          : indicador.energiaKwh === null ? "La energía aparecerá cuando llegue una lectura válida del cargador."
+          : isSimulation ? "Datos de ejemplo; no representan una carga real."
+          : "Energía entregada por el cargador, no porcentaje de batería. No necesitas ingresar el SoC."}
+      </p>
+      <ChargingImpact energiaKwh={indicador.energiaKwh} lecturaAnterior={indicador.lecturaAnterior} simulacion={isSimulation === true} />
       
       {/* Alerta de batería llena detectada por caída de potencia */}
       {chargeCompleteDetected && (
@@ -643,70 +626,28 @@ export default function ChargingMonitor() {
         </div>
       )}
 
-      {/* Indicador de fuente de datos + Input SoC manual */}
-      {socSource === "charger" ? (
-        <div className="flex justify-center mt-1">
-          <Badge variant="outline" className="text-xs text-emerald-600 border-emerald-300">
-            <Battery className="w-3 h-3 mr-1" />
-            SoC real del vehículo
-          </Badge>
-        </div>
-      ) : socSource === "power_detection" ? (
-        <div className="flex justify-center mt-1">
-          <Badge variant="outline" className="text-xs text-emerald-600 border-emerald-300">
-            <Battery className="w-3 h-3 mr-1" />
-            Batería llena (detectado por potencia)
-          </Badge>
-        </div>
-      ) : socSource === "manual" ? (
-        <div className="mx-4 mt-2 flex flex-col items-center gap-1.5 text-center">
-          <div className="flex max-w-full items-center gap-1.5">
-            <Badge variant="outline" className="max-w-full whitespace-normal text-xs text-blue-600 border-blue-300">
-              <BatteryCharging className="w-3 h-3 mr-1 shrink-0" />
-              SOC estimado desde calibración: {serverManualSoc}% • {serverBatteryCapacity} kWh
-            </Badge>
-            {manualSocAvailable && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 w-7 shrink-0 p-0 text-blue-600"
-                aria-label="Recalibrar SOC actual"
-                onClick={() => {
-                  setManualSocInput(String(serverManualSoc || ""));
-                  setManualCapacityInput(String(serverBatteryCapacity || 60));
-                  setShowSocInput(true);
-                }}
-              >
-                <Edit3 className="w-3.5 h-3.5" />
-              </Button>
-            )}
-          </div>
-          <p className="text-[11px] text-muted-foreground">
-            {energySinceCalibrationKwh.toFixed(2)} kWh añadidos desde la última calibración
-            {manualSocCalibratedAt ? ` • ${new Date(manualSocCalibratedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}
-          </p>
-        </div>
-      ) : (
-        <div className="flex justify-center mt-1">
-          {manualSocAvailable && (hasRealData || !isSimulation) ? (
-            <Badge 
-              variant="outline" 
-              className="text-xs text-amber-600 border-amber-300 cursor-pointer hover:bg-amber-50 dark:hover:bg-amber-900/20"
-              onClick={() => setShowSocInput(true)}
-            >
-              <Edit3 className="w-3 h-3 mr-1" />
-              Calibrar SOC actual
-            </Badge>
-          ) : manualSocUnavailableReason ? (
-            <div className="mx-4 rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-center text-xs text-muted-foreground">
-              {manualSocUnavailableReason}
-            </div>
-          ) : null}
+      {/* Herramienta secundaria: el SoC manual nunca reemplaza energía medida en el círculo. */}
+      {indicador.modo === "energia" && !isSimulation && manualSocAvailable && (
+        <div className="mx-4 mt-3 text-center">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-xs text-muted-foreground"
+            aria-expanded={showSocInput}
+            onClick={() => {
+              setManualSocInput(serverManualSoc == null ? "" : String(serverManualSoc));
+              setManualCapacityInput(String(serverBatteryCapacity || 60));
+              setShowSocInput(!showSocInput);
+            }}
+          >
+            <Edit3 className="mr-1.5 h-3 w-3" />
+            Ajustes de SoC estimado (opcional)
+          </Button>
         </div>
       )}
       
       {/* Formulario de SoC manual */}
-      {showSocInput && manualSocAvailable && (
+      {showSocInput && manualSocAvailable && indicador.modo === "energia" && !isSimulation && (
         <div className="px-4 mt-3">
           <Card className="border-blue-500/30 bg-blue-500/5">
             <CardContent className="p-4">
@@ -715,7 +656,7 @@ export default function ChargingMonitor() {
                 <span className="text-sm font-semibold text-foreground">Recalibrar SOC actual</span>
               </div>
               <p className="text-xs text-muted-foreground mb-3">
-                Escribe el porcentaje que muestra ahora tu vehículo. Este valor reemplaza la estimación actual: la energía cargada antes del ajuste no se volverá a sumar.
+                Es opcional y no se usa para cobrar ni para el indicador principal. Sólo ajusta la estimación de batería y, si elegiste una meta porcentual, puede afectar su detención automática. Puedes cargar sin ingresarlo.
               </p>
               {defaultVehicle && (
                 <div className="text-xs bg-blue-500/10 text-blue-700 dark:text-blue-300 rounded-md px-2 py-1.5 mb-3 flex items-center gap-1">
@@ -846,11 +787,12 @@ export default function ChargingMonitor() {
                 <span className="text-xs font-medium">Energía</span>
               </div>
               <p className="text-2xl font-bold text-foreground tabular-nums">
-                {session.currentKwh.toFixed(2)}
+                {indicador.energiaKwh === null ? "—" : indicador.energiaKwh.toFixed(2)}
                 <span className="text-sm font-normal text-muted-foreground ml-1">kWh</span>
               </p>
               <p className="text-xs text-muted-foreground">
-                {meterReferenceNeedsReview
+                {indicador.energiaKwh === null ? "Esperando energía medida de esta sesión"
+                  : meterReferenceNeedsReview
                   ? billingEnergyReference === "observed_segments"
                     ? "Consumo medido por tramos; retroceso del medidor excluido"
                     : billingEnergyReference === "first_session_sample"
@@ -937,7 +879,7 @@ export default function ChargingMonitor() {
         </div>
         
         {/* Solo se muestran V/A que llegaron en MeterValues: nunca se derivan desde potencia. */}
-        {!isSimulation && hasRealData && (
+        {!isSimulation && hasRealElectricalMeasurements && (
           <div className="grid grid-cols-2 gap-3 mt-3">
             <Card className="bg-gradient-to-br from-cyan-500/10 to-cyan-600/5 border-cyan-500/20">
               <CardContent className="p-3">

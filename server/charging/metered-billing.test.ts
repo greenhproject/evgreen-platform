@@ -46,6 +46,16 @@ describe("reconstrucción comercial autoritativa", () => {
     ] as any);
     expect((await getMeteredBillingResolution(transaction)).kwh).toBe(2.316);
   });
+  it("conserva el SoC en su propia fila OCPP sin pasarlo al cálculo de kWh", async () => {
+    const muestraSoc = { evseId: 701, timestamp: "2026-11-03T18:43:08Z", energyKwh: null, soc: 78, measurand: "SoC" };
+    const socOtroEvse = { ...muestraSoc, evseId: 999, soc: 99 };
+    vi.mocked(db.getMeterValuesByTransactionId).mockResolvedValue([...series, muestraSoc, socOtroEvse] as any);
+    const result = await getMeteredBillingResolution(transaction);
+    expect(result.sessionSamples).toContainEqual(muestraSoc);
+    expect(result.sessionSamples).not.toContainEqual(socOtroEvse);
+    expect(result.samples).not.toContainEqual(muestraSoc);
+    expect(result.kwh).toBe(2.316);
+  });
   it("el cierre incluye únicamente el último incremento válido", async () => {
     expect((await getMeteredBillingResolution(transaction, [
       { timestamp: "2026-11-03T18:48:08Z", energyKwh: 3673.535 },

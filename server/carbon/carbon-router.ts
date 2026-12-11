@@ -14,7 +14,9 @@ import {
 } from "../../drizzle/schema";
 import { calculateCarbonProgramEconomics, calculateEvDisplacementImpact, calculateSolarBackedImpact, toFiniteNumber } from "../../shared/carbon-program-calculations";
 import { calculateVehicleProfiledImpact, normalizeVehicleKey } from "../../shared/carbon-vehicle-impact";
+import { FACTORES_IMPACTO_CARGA } from "../../shared/charging-session-display";
 import { getDb } from "../db";
+import type * as trpcTypes from "../_core/trpc";
 
 const UPME_FACTOR_SOURCE = "https://docs.upme.gov.co/Normatividad/085_2026.pdf";
 const validCostType = z.enum(["FIXED", "VARIABLE_PER_TCO2E", "ONE_TIME"]);
@@ -312,8 +314,28 @@ async function calculateDashboard() {
   return { settings, lifetimeImpact, yearlyImpact, lifetimeVehicleImpact, yearlyVehicleImpact, lifetimeOperationalImpact, yearlyOperationalImpact, vehicleFactors, monthly, costs, lots, economics, sellReview };
 }
 
-export function buildCarbonRouter(router: any, publicProcedure: any, protectedProcedure: any, adminProcedure: any) {
+export function buildCarbonRouter(
+  router: typeof trpcTypes.router,
+  publicProcedure: typeof trpcTypes.publicProcedure,
+  protectedProcedure: typeof trpcTypes.protectedProcedure,
+  adminProcedure: typeof trpcTypes.adminProcedure,
+) {
   return router({
+    // Sin agregados históricos ni consultas por cada refresco del medidor.
+    // El frontend consulta con staleTime; el factor de red se mantiene desde administración.
+    getChargingImpactFactors: protectedProcedure.query(async () => {
+      const settings = serializeSettings(await loadSettings());
+      // No aplicar el factor colombiano a otro país por defecto.
+      if (settings.country.trim().toLowerCase() !== "colombia") return null;
+      return {
+        ...FACTORES_IMPACTO_CARGA,
+        pais: settings.country,
+        factorRedKgCo2ePorKwh: settings.gridInventoryFactorTco2ePerMwh,
+        anioFactorRed: settings.gridInventoryFactorYear,
+        fuenteRed: settings.gridInventoryFactorSourceUrl,
+      };
+    }),
+
     publicSummary: publicProcedure.query(async () => {
       const dashboard = await calculateDashboard();
       if (!dashboard.settings.publicStatsEnabled) return { published: false };

@@ -40,6 +40,7 @@ import { isValidConnectorQrToken, resolveConnectorQrTarget } from "../../shared/
 import { resolveOcppCommandTarget } from "../../shared/charger-command-target";
 import { isTransactionOperationallyActive } from "../../shared/transaction-operational-state";
 import { isConnectorSelectableForReservationOwner } from "../../shared/reservation-connector-availability";
+import { obtenerUltimoSocMedido } from "../../shared/charging-session-display";
 
 // Helper: buscar conexión por stationId en dualCSMS primero, luego fallback a legacy
 // Si ocppIdentity se provee, también busca en dualCSMS por identidad cuando stationId=null
@@ -1697,6 +1698,9 @@ export const chargingRouter = router({
       const liveCurrentPower = telemetryFreshness.isFresh ? lastReportedPower : 0;
       const hasEstimatedPower = resolvedPowerHistory.some((point) => point.powerSource === "estimated_from_energy");
       const ocppConnected = station?.ocppIdentity ? dualCSMS.isStationConnected(station.ocppIdentity) : false;
+      // Metadatos de presentación: sólo SoC presente en una muestra OCPP de ESTA sesión.
+      // Un MeterValue nuevo sin SoC nunca hace pasar un porcentaje viejo por vigente.
+      const ultimoSocMedido = obtenerUltimoSocMedido(billingEnergyResolution.sessionSamples, startTime);
       
       return {
         transactionId: activeTransaction.id,
@@ -1743,6 +1747,9 @@ export const chargingRouter = router({
         manualSocEffectiveCapacityKwh,
         manualSocCalibrationCount,
         chargeType,
+        reportedSoc: ultimoSocMedido.soc,
+        socSampleAt: ultimoSocMedido.fecha,
+        hasMeasuredSessionEnergy: billingEnergyResolution.kwh !== null,
         manualSocAvailable: operationalSoc.manualSocAvailable,
         manualSocUnavailableReason: operationalSoc.manualSocUnavailableReason,
         manualSocCalibrationKwh,

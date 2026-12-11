@@ -1,214 +1,102 @@
-/**
- * ChargingGauge - Indicador circular animado para mostrar progreso de carga
- * 
- * Características:
- * - SVG circular con animación suave
- * - Colores dinámicos según el nivel de carga
- * - Muestra porcentaje en el centro
- * - Efecto de brillo/glow animado
- */
-
-import { useEffect, useState } from "react";
+/** Indicador contextual: batería medida o energía entregada por el cargador. */
+import * as React from "react";
+import { useId } from "react";
+import { BatteryCharging, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface ChargingGaugeProps {
-  /** Porcentaje actual de carga (0-100) */
-  percentage: number;
-  /** Porcentaje objetivo de carga (0-100) */
+  percentage?: number;
   targetPercentage?: number;
-  /** Tamaño del gauge en píxeles */
+  mode?: "soc" | "energia";
+  energyKwh?: number | null;
   size?: number;
-  /** Grosor del arco en píxeles */
   strokeWidth?: number;
-  /** Mostrar animación de carga activa */
   isCharging?: boolean;
-  /** Clase CSS adicional */
+  statusLabel?: string;
+  isStale?: boolean;
+  isSimulation?: boolean;
   className?: string;
 }
 
 export function ChargingGauge({
-  percentage,
+  percentage = 0,
   targetPercentage = 100,
+  mode = "soc",
+  energyKwh = null,
   size = 280,
-  strokeWidth = 20,
-  isCharging = true,
+  strokeWidth = 18,
+  isCharging = false,
+  statusLabel = "Esperando datos",
+  isStale = false,
+  isSimulation = false,
   className,
 }: ChargingGaugeProps) {
-  const [animatedPercentage, setAnimatedPercentage] = useState(0);
-  
-  // Animar el porcentaje suavemente
-  useEffect(() => {
-    const duration = 1000; // 1 segundo
-    const startTime = Date.now();
-    const startValue = animatedPercentage;
-    const endValue = percentage;
-    
-    const animate = () => {
-      const elapsed = Date.now() - startTime;
-      const progress = Math.min(elapsed / duration, 1);
-      
-      // Easing function (ease-out-cubic)
-      const eased = 1 - Math.pow(1 - progress, 3);
-      const current = startValue + (endValue - startValue) * eased;
-      
-      setAnimatedPercentage(current);
-      
-      if (progress < 1) {
-        requestAnimationFrame(animate);
-      }
-    };
-    
-    requestAnimationFrame(animate);
-  }, [percentage]);
-  
-  // Calcular dimensiones del SVG
+  const id = useId().replace(/:/g, "");
+  const gradientId = `carga-gradiente-${id}`;
+  const esEnergia = mode === "energia";
+  const porcentajeValido = Number.isFinite(percentage) && percentage >= 0 && percentage <= 100;
+  const energiaValida = typeof energyKwh === "number" && Number.isFinite(energyKwh) && energyKwh >= 0;
+  const porcentaje = porcentajeValido ? percentage : 0;
+  const objetivo = Math.min(100, Math.max(0, targetPercentage));
   const center = size / 2;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
-  
-  // Calcular offset para el arco de progreso (empezar desde arriba)
-  const progressOffset = circumference - (animatedPercentage / 100) * circumference;
-  const roundedTarget = Math.round(targetPercentage);
-  const targetOffset = circumference - (roundedTarget / 100) * circumference;
-  
-  // Determinar color según el nivel de carga
-  const getColor = (pct: number) => {
-    if (pct < 20) return { main: "#ef4444", glow: "#fca5a5" }; // Rojo
-    if (pct < 50) return { main: "#f59e0b", glow: "#fcd34d" }; // Amarillo
-    if (pct < 80) return { main: "#22c55e", glow: "#86efac" }; // Verde
-    return { main: "#10b981", glow: "#6ee7b7" }; // Verde esmeralda
-  };
-  
-  const colors = getColor(animatedPercentage);
-  
+  const color = isStale ? "#94a3b8" : "#10b981";
+  const valor = esEnergia
+    ? energiaValida ? energyKwh.toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"
+    : porcentajeValido ? Math.round(porcentaje).toString() : "—";
+  const etiqueta = esEnergia ? "Energía entregada" : "Batería del vehículo";
+  const Icono = esEnergia ? Zap : BatteryCharging;
+
   return (
-    <div className={cn("relative inline-flex items-center justify-center", className)}>
-      {/* SVG del gauge */}
-      <svg
-        width={size}
-        height={size}
-        viewBox={`0 0 ${size} ${size}`}
-        className="transform -rotate-90"
-      >
-        {/* Definiciones de gradientes y filtros */}
+    <div
+      className={cn("relative inline-flex max-w-full items-center justify-center", className)}
+      style={{ width: size, height: size }}
+      role="img"
+      aria-label={`${etiqueta}: ${valor} ${esEnergia ? "kWh en esta sesión" : "por ciento"}. ${statusLabel}${isSimulation ? ". Simulación" : ""}`}
+      data-testid="charging-gauge"
+      data-mode={mode}
+    >
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="h-full w-full -rotate-90" aria-hidden="true">
         <defs>
-          {/* Gradiente para el arco de progreso */}
-          <linearGradient id="progressGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor={colors.main} />
-            <stop offset="100%" stopColor={colors.glow} />
+          <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor={color} />
+            <stop offset="100%" stopColor={isStale ? "#cbd5e1" : "#6ee7b7"} />
           </linearGradient>
-          
-          {/* Filtro de brillo */}
-          <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="4" result="coloredBlur" />
-            <feMerge>
-              <feMergeNode in="coloredBlur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-          
-          {/* Filtro de sombra suave */}
-          <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
-            <feDropShadow dx="0" dy="2" stdDeviation="3" floodOpacity="0.3" />
-          </filter>
         </defs>
-        
-        {/* Fondo del gauge (círculo completo) */}
-        <circle
-          cx={center}
-          cy={center}
-          r={radius}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={strokeWidth}
-          className="text-muted/20"
-        />
-        
-        {/* Arco del objetivo (si es diferente de 100%) */}
-        {targetPercentage < 100 && (
-          <circle
-            cx={center}
-            cy={center}
-            r={radius}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={strokeWidth}
-            strokeDasharray={circumference}
-            strokeDashoffset={targetOffset}
-            strokeLinecap="round"
-            className="text-muted/40"
-          />
-        )}
-        
-        {/* Arco de progreso actual */}
-        <circle
-          cx={center}
-          cy={center}
-          r={radius}
-          fill="none"
-          stroke="url(#progressGradient)"
-          strokeWidth={strokeWidth}
-          strokeDasharray={circumference}
-          strokeDashoffset={progressOffset}
-          strokeLinecap="round"
-          filter="url(#glow)"
-          className="transition-all duration-300"
-        />
-        
-        {/* Punto indicador al final del arco */}
-        {animatedPercentage > 0 && (
-          <circle
-            cx={center + radius * Math.cos((animatedPercentage / 100) * 2 * Math.PI - Math.PI / 2)}
-            cy={center + radius * Math.sin((animatedPercentage / 100) * 2 * Math.PI - Math.PI / 2)}
-            r={strokeWidth / 2 + 2}
-            fill={colors.main}
-            filter="url(#shadow)"
-            className={cn(
-              "transition-all duration-300",
-              isCharging && "animate-pulse"
+        <circle cx={center} cy={center} r={radius} fill="none" stroke="currentColor" strokeWidth={strokeWidth} className="text-muted/60" />
+        {esEnergia ? (
+          // Contorno decorativo, NO progreso: no existe una meta de kWh elegida.
+          <circle cx={center} cy={center} r={radius} fill="none" stroke={`url(#${gradientId})`} strokeWidth={2} opacity={0.7} data-testid="energy-outline" />
+        ) : (
+          <>
+            {objetivo < 100 && (
+              <circle cx={center} cy={center} r={radius} fill="none" stroke="currentColor" strokeWidth={strokeWidth}
+                strokeDasharray={circumference} strokeDashoffset={circumference * (1 - objetivo / 100)}
+                strokeLinecap="round" className="text-muted-foreground/20" />
             )}
-          />
+            <circle cx={center} cy={center} r={radius} fill="none" stroke={`url(#${gradientId})`} strokeWidth={strokeWidth}
+              strokeDasharray={circumference} strokeDashoffset={circumference * (1 - porcentaje / 100)} strokeLinecap="round"
+              className="transition-[stroke-dashoffset] duration-300 motion-reduce:transition-none" data-testid="soc-progress" />
+          </>
         )}
       </svg>
-      
-      {/* Contenido central */}
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        {/* Porcentaje grande */}
-        <div className="flex items-baseline">
-          <span 
-            className="text-5xl font-bold tabular-nums"
-            style={{ color: colors.main }}
-          >
-            {Math.round(animatedPercentage)}
-          </span>
-          <span className="text-2xl font-medium text-muted-foreground ml-1">%</span>
+      <div className="absolute inset-6 flex flex-col items-center justify-center text-center" aria-hidden="true">
+        <div className="mb-2 rounded-full bg-emerald-500/10 p-2.5 text-emerald-600 dark:text-emerald-400">
+          <Icono className="h-5 w-5" />
         </div>
-        
-        {/* Indicador de carga activa */}
-        {isCharging && (
-          <div className="flex items-center gap-2 mt-2">
-            <div className="relative">
-              <div 
-                className="w-2 h-2 rounded-full animate-ping absolute"
-                style={{ backgroundColor: colors.main }}
-              />
-              <div 
-                className="w-2 h-2 rounded-full"
-                style={{ backgroundColor: colors.main }}
-              />
-            </div>
-            <span className="text-sm font-medium text-muted-foreground">
-              Cargando...
-            </span>
-          </div>
-        )}
-        
-        {/* Objetivo si es diferente de 100% */}
-        {targetPercentage < 100 && (
-          <div className="text-xs text-muted-foreground mt-1">
-            Objetivo: {Math.round(targetPercentage)}%
-          </div>
-        )}
+        <span className="text-[11px] font-semibold tracking-wide text-muted-foreground">{etiqueta}</span>
+        <div className="mt-1 flex max-w-full items-baseline justify-center gap-1">
+          <span className={cn("font-bold tracking-tight tabular-nums", valor.length > 6 ? "text-3xl" : "text-5xl")} style={{ color }}>{valor}</span>
+          {!esEnergia && <span className="text-xl text-muted-foreground">%</span>}
+        </div>
+        {esEnergia && <span className="mt-0.5 text-sm font-semibold text-foreground">kWh · esta sesión</span>}
+        {!esEnergia && objetivo < 100 && <span className="mt-1 text-xs text-muted-foreground">Objetivo: {Math.round(objetivo)}%</span>}
+        <div className="mt-3 flex items-center justify-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+          <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", isCharging ? "bg-emerald-500 motion-safe:animate-pulse" : "bg-slate-400")} />
+          {statusLabel}
+        </div>
+        {isSimulation && <span className="mt-1 text-[10px] font-semibold uppercase tracking-wider text-amber-600">Simulación</span>}
       </div>
     </div>
   );
