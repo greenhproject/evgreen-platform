@@ -13,7 +13,9 @@ import {
   SPACE_LETTER_LEGAL_NOTE,
   SPACE_LETTER_ACCEPTANCE,
   SPACE_LETTER_RECONSTRUCTION_NOTICE,
+  SPACE_LETTER_WITHDRAWAL_CLAUSE,
 } from "../../shared/space-letter-content";
+import * as legacyLetter from "../../shared/space-letter-content-legacy";
 import {
   generateCompleteRecordedLetterPdf,
   generateLetterAcceptanceEvidencePdf,
@@ -43,6 +45,11 @@ const canonical = [
   ...SPACE_LETTER_ALLY_TERMS, "EVGreen se compromete a:", ...SPACE_LETTER_EVGREEN_TERMS,
   SPACE_LETTER_LEGAL_NOTE, SPACE_LETTER_ACCEPTANCE,
 ];
+const legacyCanonical = [
+  legacyLetter.SPACE_LETTER_TITLE, legacyLetter.SPACE_LETTER_INTRO, legacyLetter.SPACE_LETTER_DECLARATION,
+  ...legacyLetter.SPACE_LETTER_ALLY_TERMS, "EVGreen se compromete a:", ...legacyLetter.SPACE_LETTER_EVGREEN_TERMS,
+  legacyLetter.SPACE_LETTER_LEGAL_NOTE, legacyLetter.SPACE_LETTER_ACCEPTANCE,
+];
 
 function extracted(pdf: Buffer, args: string[] = []): string {
   expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
@@ -62,9 +69,9 @@ function originalDataHash(data = sample): string {
     .digest("hex");
 }
 
-function assertFullTerms(contents: string): void {
+function assertFullTerms(contents: string, expectedTerms: readonly string[]): void {
   let cursor = 0;
-  for (const term of canonical) {
+  for (const term of expectedTerms) {
     const position = contents.indexOf(term, cursor);
     expect(position, `Falta texto íntegro o está fuera de orden: ${term}`).toBeGreaterThanOrEqual(cursor);
     cursor = position + term.length;
@@ -81,7 +88,7 @@ function assertNoExtraPowers(contents: string): void {
 }
 
 function assertNoHistoricalWarnings(contents: string): void {
-  expect(contents).not.toContain(SPACE_LETTER_RECONSTRUCTION_NOTICE);
+  expect(contents).not.toContain(legacyLetter.SPACE_LETTER_RECONSTRUCTION_NOTICE);
   for (const forbidden of [
     "copia reconstruida", "carta reconstruida", "no constituye una nueva", "no genera una nueva",
     "no es una nueva aceptación", "nueva firma", "nueva aceptación", "no modifica",
@@ -89,6 +96,14 @@ function assertNoHistoricalWarnings(contents: string): void {
     "no constituyen un snapshot", "Emisión de esta copia", "Emisión de la copia",
     "Registro conservado y contexto",
   ]) expect(contents.toLowerCase()).not.toContain(forbidden.toLowerCase());
+}
+
+function assertNoCurrentWithdrawal(contents: string): void {
+  expect(contents).not.toMatch(/desist|1[.,]000[.,]000|mill[oó]n/i);
+  expect(contents).not.toContain(SPACE_LETTER_VERSION);
+  for (const currentOnly of [SPACE_LETTER_ALLY_TERMS[3], SPACE_LETTER_WITHDRAWAL_CLAUSE, SPACE_LETTER_LEGAL_NOTE, SPACE_LETTER_ACCEPTANCE]) {
+    expect(contents).not.toContain(currentOnly);
+  }
 }
 
 /** Inspección del PDF real, no mocks de dibujo: texto y coordenadas de Poppler. */
@@ -151,8 +166,16 @@ describe("PDF íntegro de carta y aceptación histórica, sin BD, storage ni red
   it("incluye todos los términos exactos y la aceptación en orden, dos páginas y ambos logos oficiales", async () => {
     const pdf = generateSignedLetterPdf(sample);
     const contents = text(pdf);
-    assertFullTerms(contents);
+    expect(SPACE_LETTER_VERSION).toBe("2026-12-17.1");
+    expect(SPACE_LETTER_ALLY_TERMS).toHaveLength(5);
+    expect(SPACE_LETTER_ALLY_TERMS[4]).toBe(SPACE_LETTER_WITHDRAWAL_CLAUSE);
+    assertFullTerms(contents, canonical);
     expect(contents).toContain(`Versión del texto: ${SPACE_LETTER_VERSION}`);
+    expect(contents).not.toContain(legacyLetter.SPACE_LETTER_VERSION);
+    expect(contents).not.toContain(legacyLetter.SPACE_LETTER_ALLY_TERMS[3]);
+    expect(contents).not.toContain(legacyLetter.SPACE_LETTER_LEGAL_NOTE);
+    expect(contents).not.toContain(legacyLetter.SPACE_LETTER_ACCEPTANCE);
+    expect(contents).not.toContain(SPACE_LETTER_RECONSTRUCTION_NOTICE);
     expect(contents).toContain("Aceptación electrónica registrada");
     expect(contents).toContain("Green House Project | NIT 901.447.678-0");
     expect(contents).toContain("EVGreen, línea de negocio");
@@ -174,7 +197,8 @@ describe("PDF íntegro de carta y aceptación histórica, sin BD, storage ni red
     expect(loaded.getCreationDate()?.toISOString()).toBe(sample.signedAt.toISOString());
     expect(loaded.getTitle()).toBe(SPACE_LETTER_TITLE);
     expect(loaded.getAuthor()).toBe("Green House Project");
-    expect(loaded.getSubject()).toContain(SPACE_LETTER_VERSION);
+    expect(loaded.getSubject()).toBe(`Carta completa y datos de aceptación | Versión ${SPACE_LETTER_VERSION}`);
+    expect(loaded.getCreator()).toBe("EVGreen | Green House Project");
     expect(sample).toEqual(original);
   });
 
@@ -191,10 +215,13 @@ describe("PDF íntegro de carta y aceptación histórica, sin BD, storage ni red
     const original = structuredClone(sample);
     const pdf = generateCompleteRecordedLetterPdf(sample, issuedAt);
     const contents = text(pdf);
-    assertFullTerms(contents);
+    expect(legacyLetter.SPACE_LETTER_VERSION).toBe("2026-12-10.2");
+    expect(legacyLetter.SPACE_LETTER_ALLY_TERMS).toHaveLength(4);
+    assertFullTerms(contents, legacyCanonical);
     assertNoHistoricalWarnings(contents);
-    expect(contents).toContain(`Texto de referencia: ${SPACE_LETTER_VERSION}`);
-    expect(contents).not.toContain(`Versión del texto: ${SPACE_LETTER_VERSION}`);
+    assertNoCurrentWithdrawal(contents);
+    expect(contents).toContain(`Texto de referencia: ${legacyLetter.SPACE_LETTER_VERSION}`);
+    expect(contents).not.toContain(`Versión del texto: ${legacyLetter.SPACE_LETTER_VERSION}`);
     expect(contents).toContain("Fórmula de aceptación:");
     expect(contents).toContain("Aceptación original · Bogotá: 18/08/2026, 11:00:00 (America/Bogota, UTC-05:00)");
     expect(contents).toContain(`Aceptación original · UTC: ${sample.signedAt.toISOString()}`);
@@ -211,26 +238,48 @@ describe("PDF íntegro de carta y aceptación histórica, sin BD, storage ni red
     assertNoExtraPowers(contents);
     const loaded = await PDFDocument.load(pdf);
     expect(loaded.getCreationDate()?.toISOString()).toBe(issuedAt.toISOString());
-    expect(loaded.getTitle()).toBe(SPACE_LETTER_TITLE);
-    expect(loaded.getAuthor()).toBe("Green House Project");
-    expect(loaded.getSubject()).toBe(`Carta completa desde aceptación registrada | Referencia del texto ${SPACE_LETTER_VERSION}`);
-    expect(loaded.getKeywords()).not.toMatch(/reconstruida|original|firmad[ao]/i);
+    expect(loaded.getTitle()).toBe(legacyLetter.SPACE_LETTER_TITLE);
+    expect(loaded.getAuthor()).toBe(legacyLetter.SPACE_LETTER_ISSUER.name);
+    expect(loaded.getSubject()).toBe(`Carta completa desde aceptación registrada | Referencia del texto ${legacyLetter.SPACE_LETTER_VERSION}`);
+    expect(loaded.getCreator()).toBe(`${legacyLetter.SPACE_LETTER_ISSUER.businessLine} | ${legacyLetter.SPACE_LETTER_ISSUER.name}`);
+    expect(loaded.getKeywords()).toBe("registro conservado, aceptación registrada");
+    expect([loaded.getTitle(), loaded.getSubject(), loaded.getAuthor(), loaded.getCreator(), loaded.getKeywords()].join("\n"))
+      .not.toMatch(/2026-12-17\.1|desist|1[.,]000[.,]000|mill[oó]n/i);
     expect(sample).toEqual(original);
     await assertLayout(pdf, 2);
+  });
+
+  it("conserva los textos históricos literales sin introducir desistimiento ni un millón en el PDF real", () => {
+    const contents = text(generateCompleteRecordedLetterPdf(sample, issuedAt));
+    for (const historicalText of [
+      "Autorizo a EVGreen a realizar los estudios técnicos necesarios para evaluar la viabilidad de instalación de cargadores de vehículos eléctricos en mi espacio.",
+      "Autorizo la publicación de la información del espacio en la plataforma de inversión de EVGreen para atraer capital que financie la instalación.",
+      "Me comprometo a facilitar el acceso al espacio para las visitas técnicas y la eventual instalación de los equipos.",
+      "Entiendo que esta carta de intención no constituye un contrato vinculante, sino una manifestación de interés mutuo que será formalizada mediante un contrato específico una vez se asegure el financiamiento.",
+      "Esta carta de intención es un documento preliminar que expresa la voluntad de las partes. Los términos definitivos serán establecidos en un contrato formal que será negociado y firmado por ambas partes antes de cualquier instalación.",
+      "He leído y acepto los términos de la carta de intención. Confirmo que tengo la autoridad para firmar este documento en representación del espacio postulado.",
+    ]) {
+      expect(contents).toContain(historicalText);
+      expect(contents.split(historicalText)).toHaveLength(2);
+    }
+    assertNoCurrentWithdrawal(contents);
   });
 
   it("mantiene título, fórmula, anexo y pies históricos limpios en todas las páginas", () => {
     const pdf = generateCompleteRecordedLetterPdf(sample, issuedAt);
     const first = extracted(pdf, ["-f", "1", "-l", "1"]).replace(/\s+/g, " ");
     const annex = extracted(pdf, ["-f", "2"]).replace(/\s+/g, " ");
-    expect(first).toContain(SPACE_LETTER_TITLE);
-    expect(first).toContain(`Texto de referencia: ${SPACE_LETTER_VERSION}`);
-    expect(first).toContain(`Fórmula de aceptación: ${SPACE_LETTER_ACCEPTANCE}`);
-    expect(first).toContain(SPACE_LETTER_ACCEPTANCE);
+    expect(first).toContain(legacyLetter.SPACE_LETTER_TITLE);
+    expect(first).toContain(`Texto de referencia: ${legacyLetter.SPACE_LETTER_VERSION}`);
+    expect(first).toContain(`Fórmula de aceptación: ${legacyLetter.SPACE_LETTER_ACCEPTANCE}`);
+    expect(first).toContain(legacyLetter.SPACE_LETTER_ACCEPTANCE);
     expect(annex).toContain("Carta de intención | Continuación");
     expect(annex).toContain("Anexo · Datos de la aceptación");
     expect(annex).toContain("Aceptación electrónica registrada");
-    for (const page of [first, annex]) assertNoHistoricalWarnings(page);
+    for (const page of [first, annex]) {
+      assertNoHistoricalWarnings(page);
+      assertNoCurrentWithdrawal(page);
+    }
     const pages = [...extracted(pdf, ["-bbox"]).matchAll(/<page width="[\d.]+" height="[\d.]+">([\s\S]*?)<\/page>/g)];
     for (const [index, page] of pages.entries()) {
       const footer = [...page[1].matchAll(/<word xMin="[\d.-]+" yMin="([\d.-]+)" xMax="[\d.-]+" yMax="[\d.-]+">([^<]*)<\/word>/g)]

@@ -6,7 +6,9 @@ import {
   SPACE_LETTER_INTRO, SPACE_LETTER_DECLARATION, SPACE_LETTER_ALLY_TERMS,
   SPACE_LETTER_EVGREEN_TERMS, SPACE_LETTER_LEGAL_NOTE, SPACE_LETTER_ACCEPTANCE,
   SPACE_LETTER_RECONSTRUCTION_NOTICE, SPACE_LETTER_TEXT,
+  SPACE_LETTER_WITHDRAWAL_AMOUNT_COP, SPACE_LETTER_WITHDRAWAL_CLAUSE,
 } from "../../shared/space-letter-content";
+import * as legacyLetter from "../../shared/space-letter-content-legacy";
 
 const mocks = vi.hoisted(() => ({
   route: vi.fn(), acceptHook: vi.fn(), allyHook: vi.fn(), accept: vi.fn(), ally: vi.fn(),
@@ -51,6 +53,11 @@ const OLD_NIT = "901.856.696-1";
 const CANONICAL_PARAGRAPHS = [
   SPACE_LETTER_INTRO, SPACE_LETTER_DECLARATION, ...SPACE_LETTER_ALLY_TERMS,
   ...SPACE_LETTER_EVGREEN_TERMS, SPACE_LETTER_LEGAL_NOTE, SPACE_LETTER_ACCEPTANCE,
+];
+const LEGACY_PARAGRAPHS = [
+  legacyLetter.SPACE_LETTER_INTRO, legacyLetter.SPACE_LETTER_DECLARATION,
+  ...legacyLetter.SPACE_LETTER_ALLY_TERMS, ...legacyLetter.SPACE_LETTER_EVGREEN_TERMS,
+  legacyLetter.SPACE_LETTER_LEGAL_NOTE, legacyLetter.SPACE_LETTER_ACCEPTANCE,
 ];
 const FORBIDDEN_NEW_POWERS = /poder de representaci[oó]n|poder especial|poder amplio|mandato irrevocable|representaci[oó]n ante (?:el operador|operadores)|actuar en (?:mi|su) nombre|suscribir contratos en (?:mi|su) nombre|radicar (?:solicitudes|tr[aá]mites) en (?:mi|su) nombre/i;
 const DATA: LetterPdfData = {
@@ -98,10 +105,10 @@ afterEach(() => {
 
 describe("canonical version and wording consumed by the actual acceptance screen", () => {
   it("pins the approved version, issuer and aggregate text without inventing additional clauses", () => {
-    expect(SPACE_LETTER_VERSION).toBe("2026-12-10.2");
+    expect(SPACE_LETTER_VERSION).toBe("2026-12-17.1");
     expect(SPACE_LETTER_TITLE).toBe("Carta de intención y autorización de estudios técnicos");
     expect(SPACE_LETTER_ISSUER).toEqual({ name: "Green House Project", nit: "901.447.678-0", businessLine: "EVGreen" });
-    expect(SPACE_LETTER_ALLY_TERMS).toHaveLength(4);
+    expect(SPACE_LETTER_ALLY_TERMS).toHaveLength(5);
     expect(SPACE_LETTER_EVGREEN_TERMS).toHaveLength(3);
     expect(SPACE_LETTER_TEXT).toBe([
       SPACE_LETTER_TITLE, SPACE_LETTER_INTRO, SPACE_LETTER_DECLARATION,
@@ -110,6 +117,16 @@ describe("canonical version and wording consumed by the actual acceptance screen
     ].join("\n\n"));
     expect(SPACE_LETTER_TEXT).not.toMatch(FORBIDDEN_NEW_POWERS);
     expect(SPACE_LETTER_TEXT).not.toContain(OLD_NIT);
+  });
+
+  it("requires signature AND documented commencement of studies OR procedures, never mere sending or signature", () => {
+    expect(SPACE_LETTER_WITHDRAWAL_AMOUNT_COP).toBe(1_000_000);
+    expect(SPACE_LETTER_WITHDRAWAL_CLAUSE).toBe("Si desisto de continuar con el proceso de evaluación del espacio después de firmar esta carta y de que EVGreen haya iniciado estudios técnicos o trámites para evaluar su viabilidad, deberé pagar a Green House Project, a través de su línea EVGreen, un valor único de $1.000.000 COP (un millón de pesos colombianos) por concepto de desistimiento. Este cobro requiere constancia del inicio de los estudios o trámites; no se genera por el envío de la carta ni por la sola firma sin dicho inicio.");
+    expect(SPACE_LETTER_ALLY_TERMS[3]).toBe("Entiendo que esta carta expresa una intención preliminar y no obliga a celebrar el contrato definitivo ni garantiza la instalación o financiación. La condición de desistimiento expresamente aceptada en esta carta se mantiene independiente del contrato definitivo.");
+    expect(SPACE_LETTER_ALLY_TERMS[4]).toBe(SPACE_LETTER_WITHDRAWAL_CLAUSE);
+    expect(SPACE_LETTER_ALLY_TERMS.filter(term => term === SPACE_LETTER_WITHDRAWAL_CLAUSE)).toHaveLength(1);
+    expect(SPACE_LETTER_LEGAL_NOTE).toBe("Esta carta es un documento preliminar. Los términos definitivos de instalación y operación se establecerán en un contrato formal antes de cualquier instalación, sin perjuicio de la condición de desistimiento aquí aceptada. La firma no implica que los estudios o trámites ya hayan comenzado.");
+    expect(SPACE_LETTER_ACCEPTANCE).toBe("He leído y acepto los términos de la carta de intención, incluida la condición de pago único de $1.000.000 COP por desistimiento únicamente después de mi firma y del inicio de estudios o trámites por EVGreen. Confirmo que tengo la autoridad para firmar este documento en representación del espacio postulado.");
   });
 
   it("renders the real page and its title, current version and NIT rather than a test replica", () => {
@@ -166,6 +183,43 @@ describe("canonical version and wording consumed by the actual acceptance screen
   });
 });
 
+describe("immutable legacy contract for recorded acceptances", () => {
+  it("pins the exact four historical clauses, legal note and acceptance without a withdrawal charge", () => {
+    expect(legacyLetter.SPACE_LETTER_VERSION).toBe("2026-12-10.2");
+    expect(legacyLetter.SPACE_LETTER_ALLY_TERMS).toEqual([
+      "Autorizo a EVGreen a realizar los estudios técnicos necesarios para evaluar la viabilidad de instalación de cargadores de vehículos eléctricos en mi espacio.",
+      "Autorizo la publicación de la información del espacio en la plataforma de inversión de EVGreen para atraer capital que financie la instalación.",
+      "Me comprometo a facilitar el acceso al espacio para las visitas técnicas y la eventual instalación de los equipos.",
+      "Entiendo que esta carta de intención no constituye un contrato vinculante, sino una manifestación de interés mutuo que será formalizada mediante un contrato específico una vez se asegure el financiamiento.",
+    ]);
+    expect(legacyLetter.SPACE_LETTER_LEGAL_NOTE).toBe("Esta carta de intención es un documento preliminar que expresa la voluntad de las partes. Los términos definitivos serán establecidos en un contrato formal que será negociado y firmado por ambas partes antes de cualquier instalación.");
+    expect(legacyLetter.SPACE_LETTER_ACCEPTANCE).toBe("He leído y acepto los términos de la carta de intención. Confirmo que tengo la autoridad para firmar este documento en representación del espacio postulado.");
+    expect(legacyLetter.SPACE_LETTER_TEXT).toBe([
+      legacyLetter.SPACE_LETTER_TITLE, legacyLetter.SPACE_LETTER_INTRO, legacyLetter.SPACE_LETTER_DECLARATION,
+      ...legacyLetter.SPACE_LETTER_ALLY_TERMS, "EVGreen se compromete a:", ...legacyLetter.SPACE_LETTER_EVGREEN_TERMS,
+      legacyLetter.SPACE_LETTER_LEGAL_NOTE, legacyLetter.SPACE_LETTER_ACCEPTANCE,
+    ].join("\n\n"));
+    expect(legacyLetter.SPACE_LETTER_TEXT).not.toMatch(/desist|1[.,]000[.,]000|mill[oó]n/i);
+    expect(legacyLetter.SPACE_LETTER_TEXT).not.toMatch(FORBIDDEN_NEW_POWERS);
+    expect(legacyLetter.SPACE_LETTER_TEXT).not.toContain(OLD_NIT);
+  });
+
+  it("preserves the common heading, intro and EVGreen commitments but not the new ally obligation", () => {
+    expect(legacyLetter.SPACE_LETTER_TITLE).toBe(SPACE_LETTER_TITLE);
+    expect(legacyLetter.SPACE_LETTER_ISSUER).toEqual(SPACE_LETTER_ISSUER);
+    expect(legacyLetter.SPACE_LETTER_INTRO).toBe(SPACE_LETTER_INTRO);
+    expect(legacyLetter.SPACE_LETTER_DECLARATION).toBe(SPACE_LETTER_DECLARATION);
+    expect(legacyLetter.SPACE_LETTER_EVGREEN_TERMS).toEqual(SPACE_LETTER_EVGREEN_TERMS);
+    expect(legacyLetter.SPACE_LETTER_ALLY_TERMS).toEqual([
+      ...SPACE_LETTER_ALLY_TERMS.slice(0, 3),
+      "Entiendo que esta carta de intención no constituye un contrato vinculante, sino una manifestación de interés mutuo que será formalizada mediante un contrato específico una vez se asegure el financiamiento.",
+    ]);
+    expect(legacyLetter.SPACE_LETTER_VERSION).not.toBe(SPACE_LETTER_VERSION);
+    expect(legacyLetter.SPACE_LETTER_LEGAL_NOTE).not.toBe(SPACE_LETTER_LEGAL_NOTE);
+    expect(legacyLetter.SPACE_LETTER_ACCEPTANCE).not.toBe(SPACE_LETTER_ACCEPTANCE);
+  });
+});
+
 describe("screen/PDF content consistency using the real PDF compositor with an in-memory drawing adapter", () => {
   it("feeds every approved clause to the PDF text API verbatim and in the same order as the screen", () => {
     const html = renderPage();
@@ -216,9 +270,10 @@ describe("screen/PDF content consistency using the real PDF compositor with an i
     const original = structuredClone(DATA);
     generateCompleteRecordedLetterPdf(DATA, issuedAt);
     const text = pdfText();
-    expect(text).not.toContain(SPACE_LETTER_RECONSTRUCTION_NOTICE);
-    expect(text).toContain(`Texto de referencia: ${SPACE_LETTER_VERSION}`);
-    expect(text).not.toContain(`Versión del texto: ${SPACE_LETTER_VERSION}`);
+    expect(text).not.toContain(legacyLetter.SPACE_LETTER_RECONSTRUCTION_NOTICE);
+    expect(text).toContain(`Texto de referencia: ${legacyLetter.SPACE_LETTER_VERSION}`);
+    expect(text.join("\n")).not.toContain(SPACE_LETTER_VERSION);
+    expect(text).not.toContain(`Versión del texto: ${legacyLetter.SPACE_LETTER_VERSION}`);
     expect(text).toContain("Fórmula de aceptación:");
     expect(text).toContain("Anexo · Datos de la aceptación");
     expect(text).toContain("Carta de intención | Continuación");
@@ -236,14 +291,18 @@ describe("screen/PDF content consistency using the real PDF compositor with an i
     expect(text).not.toContain("Datos del espacio postulado");
     expect(text).toContain(`Nombre del espacio: ${DATA.spaceName}`);
     expect(text).toContain(`Dirección: ${DATA.address}`);
-    expect(text.filter(value => CANONICAL_PARAGRAPHS.includes(value))).toEqual(CANONICAL_PARAGRAPHS);
+    expect(text.filter(value => LEGACY_PARAGRAPHS.includes(value))).toEqual(LEGACY_PARAGRAPHS);
     const splitParagraphs = mocks.documents[0].splitTextToSize.mock.calls.map(([paragraph]) => paragraph as string);
     expect(splitParagraphs.slice(0, splitParagraphs.indexOf("Anexo · Datos de la aceptación"))).toEqual([
-      SPACE_LETTER_TITLE, `Texto de referencia: ${SPACE_LETTER_VERSION}`,
-      SPACE_LETTER_INTRO, SPACE_LETTER_DECLARATION, ...SPACE_LETTER_ALLY_TERMS,
-      ...SPACE_LETTER_EVGREEN_TERMS, "Nota legal", SPACE_LETTER_LEGAL_NOTE,
-      "Fórmula de aceptación:", SPACE_LETTER_ACCEPTANCE,
+      legacyLetter.SPACE_LETTER_TITLE, `Texto de referencia: ${legacyLetter.SPACE_LETTER_VERSION}`,
+      legacyLetter.SPACE_LETTER_INTRO, legacyLetter.SPACE_LETTER_DECLARATION, ...legacyLetter.SPACE_LETTER_ALLY_TERMS,
+      ...legacyLetter.SPACE_LETTER_EVGREEN_TERMS, "Nota legal", legacyLetter.SPACE_LETTER_LEGAL_NOTE,
+      "Fórmula de aceptación:", legacyLetter.SPACE_LETTER_ACCEPTANCE,
     ]);
+    expect(text.join("\n")).not.toMatch(/desist|1[.,]000[.,]000|mill[oó]n/i);
+    for (const currentOnly of [SPACE_LETTER_ALLY_TERMS[3], SPACE_LETTER_WITHDRAWAL_CLAUSE, SPACE_LETTER_LEGAL_NOTE, SPACE_LETTER_ACCEPTANCE]) {
+      expect(text).not.toContain(currentOnly);
+    }
     for (const forbidden of [
       /copia reconstruida|carta reconstruida/i, /no constituye una nueva|no genera una nueva|nueva aceptación|nueva firma/i,
       /no reemplaza|no se dispone|huella original|SHA-256|snapshot/i,
@@ -252,9 +311,10 @@ describe("screen/PDF content consistency using the real PDF compositor with an i
     expect(text.join("\n")).not.toMatch(FORBIDDEN_NEW_POWERS);
     expect(text.join("\n")).not.toContain(OLD_NIT);
     expect(mocks.documents[0].setProperties).toHaveBeenCalledWith(expect.objectContaining({
-      title: SPACE_LETTER_TITLE,
-      subject: `Carta completa desde aceptación registrada | Referencia del texto ${SPACE_LETTER_VERSION}`,
-      author: SPACE_LETTER_ISSUER.name, creator: `${SPACE_LETTER_ISSUER.businessLine} | ${SPACE_LETTER_ISSUER.name}`,
+      title: legacyLetter.SPACE_LETTER_TITLE,
+      subject: `Carta completa desde aceptación registrada | Referencia del texto ${legacyLetter.SPACE_LETTER_VERSION}`,
+      author: legacyLetter.SPACE_LETTER_ISSUER.name,
+      creator: `${legacyLetter.SPACE_LETTER_ISSUER.businessLine} | ${legacyLetter.SPACE_LETTER_ISSUER.name}`,
     }));
     expect(mocks.documents[0].setCreationDate).toHaveBeenCalledWith(issuedAt);
     expect(DATA).toEqual(original);

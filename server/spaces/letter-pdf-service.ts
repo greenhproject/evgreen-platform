@@ -5,6 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import { jsPDF } from "jspdf";
+import * as historicalLetter from "../../shared/space-letter-content-legacy";
 import {
   SPACE_LETTER_VERSION,
   SPACE_LETTER_TITLE,
@@ -82,7 +83,7 @@ class LetterLayout {
       subject: mode === "signed"
         ? `Carta completa y datos de aceptación | Versión ${SPACE_LETTER_VERSION}`
         : mode === "reconstructed"
-          ? `Carta completa desde aceptación registrada | Referencia del texto ${SPACE_LETTER_VERSION}`
+          ? `Carta completa desde aceptación registrada | Referencia del texto ${historicalLetter.SPACE_LETTER_VERSION}`
           : "Registro de aceptación conservado; no reemplaza el PDF original",
       author: SPACE_LETTER_ISSUER.name,
       creator: `${SPACE_LETTER_ISSUER.businessLine} | ${SPACE_LETTER_ISSUER.name}`,
@@ -198,20 +199,25 @@ class LetterLayout {
 }
 
 function completeTerms(layout: LetterLayout, reconstructed: boolean): void {
+  // Nunca incorporar una obligación nueva a una aceptación histórica sin original.
+  const version = reconstructed ? historicalLetter.SPACE_LETTER_VERSION : SPACE_LETTER_VERSION;
+  const allyTerms = reconstructed ? historicalLetter.SPACE_LETTER_ALLY_TERMS : SPACE_LETTER_ALLY_TERMS;
+  const legalNote = reconstructed ? historicalLetter.SPACE_LETTER_LEGAL_NOTE : SPACE_LETTER_LEGAL_NOTE;
+  const acceptance = reconstructed ? historicalLetter.SPACE_LETTER_ACCEPTANCE : SPACE_LETTER_ACCEPTANCE;
   layout.paragraph(SPACE_LETTER_TITLE, { bold: true, size: 15, after: 3 });
-  layout.paragraph(`${reconstructed ? "Texto de referencia" : "Versión del texto"}: ${SPACE_LETTER_VERSION}`, { size: 10, muted: true, after: 5 });
+  layout.paragraph(`${reconstructed ? "Texto de referencia" : "Versión del texto"}: ${version}`, { size: 10, muted: true, after: 5 });
   layout.paragraph(SPACE_LETTER_INTRO);
   layout.paragraph(SPACE_LETTER_DECLARATION);
   // Sin paráfrasis, numeración intrusiva ni adiciones de facultades jurídicas.
-  for (const term of SPACE_LETTER_ALLY_TERMS) layout.paragraph(term, { keep: true });
+  for (const term of allyTerms) layout.paragraph(term, { keep: true });
   layout.section("EVGreen se compromete a:");
   for (const term of SPACE_LETTER_EVGREEN_TERMS) layout.paragraph(term, { keep: true });
   layout.paragraph("Nota legal", { bold: true, size: 10, after: 2 });
-  layout.paragraph(SPACE_LETTER_LEGAL_NOTE, { size: 10.5, after: 4, keep: true });
+  layout.paragraph(legalNote, { size: 10.5, after: 4, keep: true });
   if (reconstructed) {
     layout.paragraph("Fórmula de aceptación:", { bold: true, size: 10, after: 2 });
   }
-  layout.paragraph(SPACE_LETTER_ACCEPTANCE, { size: 10.5, keep: true });
+  layout.paragraph(acceptance, { size: 10.5, keep: true });
 }
 
 function siteContext(layout: LetterLayout, data: LetterPdfData, reconstructed: boolean): void {
