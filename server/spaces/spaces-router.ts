@@ -50,7 +50,7 @@ import { buildAllySolarProgram } from "../../shared/ally-solar-program";
 import { safeSpacePersistenceError } from "../../shared/space-save-errors";
 import { hasRecordedLetterSignature } from "../../shared/letter-signature-record";
 import { parseUtcTimestamp } from "../../shared/station-timezone";
-import { SPACE_LETTER_VERSION } from "../../shared/space-letter-content";
+import { SPACE_LETTER_VERSION, SPACE_LETTER_WITHDRAWAL_TITLE, SPACE_LETTER_WITHDRAWAL_CLAUSE } from "../../shared/space-letter-content";
 import {
   resolveSpaceCommercialDistribution, validateSpaceDistributionPatch,
   spaceDistributionColumns,
@@ -3310,6 +3310,14 @@ export function generateLetterEmailHTML(params: {
               <p style="color:#d1d5db;font-size:15px;line-height:1.6;margin:0 0 32px;">
                 Al firmar, usted acepta que EVGreen realice los estudios técnicos necesarios y publique su espacio en nuestra plataforma de inversión para atraer capital que financie la instalación de los cargadores.
               </p>
+
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;border:1px solid #b45309;border-radius:12px;background-color:#292014;">
+                <tr><td style="padding:20px;">
+                  <h3 style="color:#fcd34d;font-size:16px;margin:0 0 10px;">${SPACE_LETTER_WITHDRAWAL_TITLE}</h3>
+                  <p style="color:#fef3c7;font-size:14px;line-height:1.65;margin:0;">${SPACE_LETTER_WITHDRAWAL_CLAUSE}</p>
+                  <p style="color:#d1d5db;font-size:12px;margin:12px 0 0;">Revise el texto completo antes de firmar. Versión del documento: ${SPACE_LETTER_VERSION}.</p>
+                </td></tr>
+              </table>
 
               <!-- CTA Button -->
               <table width="100%" cellpadding="0" cellspacing="0">

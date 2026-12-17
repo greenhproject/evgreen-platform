@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { Zap, CheckCircle2, FileText, Loader2, ShieldCheck, AlertTriangle, Download, Mail } from "lucide-react";
-import { SPACE_LETTER_VERSION, SPACE_LETTER_TITLE, SPACE_LETTER_INTRO, SPACE_LETTER_DECLARATION, SPACE_LETTER_ALLY_TERMS, SPACE_LETTER_EVGREEN_TERMS, SPACE_LETTER_LEGAL_NOTE, SPACE_LETTER_ACCEPTANCE } from "@shared/space-letter-content";
+import { SPACE_LETTER_VERSION, SPACE_LETTER_TITLE, SPACE_LETTER_INTRO, SPACE_LETTER_DECLARATION, SPACE_LETTER_ALLY_TERMS, SPACE_LETTER_EVGREEN_TERMS, SPACE_LETTER_LEGAL_NOTE, SPACE_LETTER_ACCEPTANCE, SPACE_LETTER_WITHDRAWAL_CLAUSE } from "@shared/space-letter-content";
 
 export default function SpaceLetterAccept() {
   const [, params] = useRoute("/carta-intencion/:token");
@@ -227,7 +227,7 @@ export default function SpaceLetterAccept() {
             </p>
 
             <ul className="text-gray-300 text-sm space-y-2 mb-4 list-disc list-inside">
-              {SPACE_LETTER_ALLY_TERMS.map(term => <li key={term}>{term}</li>)}
+              {SPACE_LETTER_ALLY_TERMS.map(term => <li key={term} className={term === SPACE_LETTER_WITHDRAWAL_CLAUSE ? "rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-amber-100 leading-relaxed" : undefined}>{term}</li>)}
             </ul>
 
             <p className="text-gray-300 text-sm leading-relaxed mb-4">
@@ -289,7 +289,7 @@ export default function SpaceLetterAccept() {
             <Button
               onClick={handleAccept}
               disabled={acceptMutation.isPending || !termsChecked}
-              className="w-full bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 text-white py-3"
+              className="w-full min-h-12 h-auto bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 text-white py-3"
             >
               {acceptMutation.isPending ? (
                 <>

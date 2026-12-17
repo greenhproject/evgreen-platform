@@ -147,7 +147,7 @@ describe("spaces.acceptLetter — real public caller, no database or network", (
     await expect(accept()).resolves.toMatchObject({ success: true });
   });
 
-  it.each([undefined, "", "2026-12-10.1", "2026-12-09", `${SPACE_LETTER_VERSION} `])(
+  it.each([undefined, "", "2026-12-10.2", "2026-12-10.1", "2026-12-09", `${SPACE_LETTER_VERSION} `])(
     "rejects absent/stale documentVersion %j before even acquiring a database", async documentVersion => {
       mocks.getDb.mockResolvedValue(null);
       const input = { ...VALID_INPUT, documentVersion };
