@@ -88,6 +88,7 @@ describe("feasibility portal contract and access", () => {
         "spaceName",
         "code",
         "city",
+        "requirementsVersion",
         "applicantType",
         "status",
         "expiresAt",
@@ -205,7 +206,7 @@ describe("feasibility document requirements and retained history", () => {
       const initial = await portal.setApplicantType(token, applicantType);
       const required = requiredFeasibilityDocuments(applicantType);
       expect(initial.missingDocuments).toHaveLength(
-        applicantType === "NATURAL" ? 3 : 4
+        applicantType === "NATURAL" ? 4 : 5
       );
       await expect(portal.submitDocuments(token, true)).rejects.toThrow(
         "todos"
@@ -269,7 +270,7 @@ describe("feasibility document requirements and retained history", () => {
       "IDENTIDAD_REPRESENTANTE",
     ]);
     expect(result.status).toBe("PENDIENTE");
-    expect(result.documents).toHaveLength(3);
+    expect(result.documents).toHaveLength(4);
     await upload("CAMARA_COMERCIO");
     await upload("IDENTIDAD_REPRESENTANTE");
     expect((await portal.submitDocuments(token, true)).status).toBe(
@@ -277,7 +278,7 @@ describe("feasibility document requirements and retained history", () => {
     );
     await portal.setApplicantType(token, "NATURAL");
     expect((await portal.getPortal(token)).missingDocuments).toEqual([]);
-    expect(db.table(documents)).toHaveLength(5);
+    expect(db.table(documents)).toHaveLength(6);
   });
   it("rejected files count as missing and review is scoped to the selected actual request", async () => {
     await portal.setApplicantType(token, "NATURAL");

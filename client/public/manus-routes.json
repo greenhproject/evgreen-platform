@@ -1,0 +1,448 @@
+{
+  "routes": [
+    {
+      "path": "/login"
+    },
+    {
+      "path": "/"
+    },
+    {
+      "path": "/landing"
+    },
+    {
+      "path": "/investors"
+    },
+    {
+      "path": "/partners"
+    },
+    {
+      "path": "/saas"
+    },
+    {
+      "path": "/ads"
+    },
+    {
+      "path": "/gracias-inversionistas"
+    },
+    {
+      "path": "/terms"
+    },
+    {
+      "path": "/privacy"
+    },
+    {
+      "path": "/contact"
+    },
+    {
+      "path": "/c/:code"
+    },
+    {
+      "path": "/cotizacion/:token"
+    },
+    {
+      "path": "/postula-tu-espacio"
+    },
+    {
+      "path": "/carta-intencion/:token"
+    },
+    {
+      "path": "/factibilidad/:token"
+    },
+    {
+      "path": "/crowdfunding"
+    },
+    {
+      "path": "/map"
+    },
+    {
+      "path": "/station/:id"
+    },
+    {
+      "path": "/charging/:id"
+    },
+    {
+      "path": "/wallet"
+    },
+    {
+      "path": "/history"
+    },
+    {
+      "path": "/reservations"
+    },
+    {
+      "path": "/profile"
+    },
+    {
+      "path": "/rewards"
+    },
+    {
+      "path": "/comercio"
+    },
+    {
+      "path": "/support"
+    },
+    {
+      "path": "/assistant"
+    },
+    {
+      "path": "/settings/notifications"
+    },
+    {
+      "path": "/settings/personal"
+    },
+    {
+      "path": "/settings/vehicles"
+    },
+    {
+      "path": "/scan"
+    },
+    {
+      "path": "/start-charge"
+    },
+    {
+      "path": "/charging-waiting"
+    },
+    {
+      "path": "/charging-monitor"
+    },
+    {
+      "path": "/overstay"
+    },
+    {
+      "path": "/charging-summary/:transactionId"
+    },
+    {
+      "path": "/user/claim/:transactionId"
+    },
+    {
+      "path": "/vehicles"
+    },
+    {
+      "path": "/settings/payment"
+    },
+    {
+      "path": "/settings/config"
+    },
+    {
+      "path": "/settings/privacy"
+    },
+    {
+      "path": "/subscription"
+    },
+    {
+      "path": "/soc-accuracy"
+    },
+    {
+      "path": "/investor"
+    },
+    {
+      "path": "/investor/stations"
+    },
+    {
+      "path": "/investor/transactions"
+    },
+    {
+      "path": "/investor/reports"
+    },
+    {
+      "path": "/investor/settings"
+    },
+    {
+      "path": "/investor/earnings"
+    },
+    {
+      "path": "/investor/settlements"
+    },
+    {
+      "path": "/investor/financial"
+    },
+    {
+      "path": "/investor/onboarding"
+    },
+    {
+      "path": "/engineer"
+    },
+    {
+      "path": "/engineer/tickets"
+    },
+    {
+      "path": "/engineer/technicians"
+    },
+    {
+      "path": "/engineer/stations"
+    },
+    {
+      "path": "/engineer/alerts"
+    },
+    {
+      "path": "/engineer/diagnostics"
+    },
+    {
+      "path": "/engineer/ocpp-monitor"
+    },
+    {
+      "path": "/engineer/maintenance"
+    },
+    {
+      "path": "/engineer/preventive-maintenance"
+    },
+    {
+      "path": "/engineer/firmware"
+    },
+    {
+      "path": "/engineer/settings"
+    },
+    {
+      "path": "/technician"
+    },
+    {
+      "path": "/technician/tickets"
+    },
+    {
+      "path": "/technician/stations"
+    },
+    {
+      "path": "/technician/alerts"
+    },
+    {
+      "path": "/technician/maintenance"
+    },
+    {
+      "path": "/technician/settings"
+    },
+    {
+      "path": "/technician/ocpp-monitor"
+    },
+    {
+      "path": "/technician/diagnostics"
+    },
+    {
+      "path": "/technician/firmware"
+    },
+    {
+      "path": "/technician/support"
+    },
+    {
+      "path": "/admin"
+    },
+    {
+      "path": "/admin/stations"
+    },
+    {
+      "path": "/admin/users"
+    },
+    {
+      "path": "/admin/transactions"
+    },
+    {
+      "path": "/admin/tariffs"
+    },
+    {
+      "path": "/admin/reports"
+    },
+    {
+      "path": "/admin/settings"
+    },
+    {
+      "path": "/admin/merchants"
+    },
+    {
+      "path": "/admin/ocpi"
+    },
+    {
+      "path": "/admin/whatsapp"
+    },
+    {
+      "path": "/admin/tv"
+    },
+    {
+      "path": "/admin/ai-settings"
+    },
+    {
+      "path": "/admin/banners"
+    },
+    {
+      "path": "/admin/banners/:id/analytics"
+    },
+    {
+      "path": "/admin/advertisers"
+    },
+    {
+      "path": "/admin/notifications"
+    },
+    {
+      "path": "/admin/ocpp-monitor"
+    },
+    {
+      "path": "/admin/payouts"
+    },
+    {
+      "path": "/admin/crowdfunding"
+    },
+    {
+      "path": "/admin/investors"
+    },
+    {
+      "path": "/admin/onboarding"
+    },
+    {
+      "path": "/admin/backup"
+    },
+    {
+      "path": "/admin/overstay"
+    },
+    {
+      "path": "/admin/debts"
+    },
+    {
+      "path": "/admin/support"
+    },
+    {
+      "path": "/admin/remote-start"
+    },
+    {
+      "path": "/admin/financial"
+    },
+    {
+      "path": "/admin/carbon"
+    },
+    {
+      "path": "/admin/maintenance-fund"
+    },
+    {
+      "path": "/admin/refunds"
+    },
+    {
+      "path": "/admin/claims"
+    },
+    {
+      "path": "/admin/quotes"
+    },
+    {
+      "path": "/admin/quotes/catalog"
+    },
+    {
+      "path": "/admin/quotes/settings"
+    },
+    {
+      "path": "/admin/spaces"
+    },
+    {
+      "path": "/admin/contracts"
+    },
+    {
+      "path": "/admin/occupancy-liquidations"
+    },
+    {
+      "path": "/admin/organizations"
+    },
+    {
+      "path": "/admin/feedback"
+    },
+    {
+      "path": "/host"
+    },
+    {
+      "path": "/host/spaces"
+    },
+    {
+      "path": "/host/transactions"
+    },
+    {
+      "path": "/host/settlements"
+    },
+    {
+      "path": "/host/reports"
+    },
+    {
+      "path": "/host/settings"
+    },
+    {
+      "path": "/host/occupancy"
+    },
+    {
+      "path": "/org"
+    },
+    {
+      "path": "/org/stations"
+    },
+    {
+      "path": "/org/support"
+    },
+    {
+      "path": "/org/settings"
+    },
+    {
+      "path": "/org/transactions"
+    },
+    {
+      "path": "/org/analytics"
+    },
+    {
+      "path": "/org/dynamic-pricing"
+    },
+    {
+      "path": "/org/reports"
+    },
+    {
+      "path": "/org/users"
+    },
+    {
+      "path": "/org/billing"
+    },
+    {
+      "path": "/org/api"
+    },
+    {
+      "path": "/staff/event"
+    },
+    {
+      "path": "/staff/guests"
+    },
+    {
+      "path": "/staff/payments"
+    },
+    {
+      "path": "/staff/invitations"
+    },
+    {
+      "path": "/staff/stats"
+    },
+    {
+      "path": "/gestor"
+    },
+    {
+      "path": "/gestor/espacios"
+    },
+    {
+      "path": "/gestor/cartera"
+    },
+    {
+      "path": "/gestor/cotizaciones"
+    },
+    {
+      "path": "/gestor/estaciones"
+    },
+    {
+      "path": "/gestor/liquidacion"
+    },
+    {
+      "path": "/advertiser/register"
+    },
+    {
+      "path": "/advertiser/dashboard"
+    },
+    {
+      "path": "/advertiser/campaigns/new"
+    },
+    {
+      "path": "/advertiser/campaigns/:id"
+    },
+    {
+      "path": "/advertiser/campaigns"
+    },
+    {
+      "path": "/advertiser"
+    }
+  ]
+}

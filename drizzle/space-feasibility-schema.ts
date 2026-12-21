@@ -21,6 +21,8 @@ export const spaceFeasibilityRequests = mysqlTable(
     expiresAt: timestamp("expires_at").notNull(),
     revokedAt: timestamp("revoked_at"),
     applicantType: mysqlEnum("applicant_type", ["NATURAL", "JURIDICA"]),
+    // Historical requests keep v1; the application explicitly inserts v2 for new ones.
+    requirementsVersion: int("requirements_version").default(1).notNull(),
     status: mysqlEnum("status", ["PENDIENTE", "EN_REVISION", "COMPLETO"])
       .default("PENDIENTE")
       .notNull(),
@@ -70,6 +72,7 @@ export const spaceFeasibilityDocuments = mysqlTable(
       "IDENTIDAD_REPRESENTANTE",
       "TRADICION_LIBERTAD",
       "RECIBO_ENERGIA",
+      "AUTORIZACION_OPERADOR_RED",
     ]).notNull(),
     version: int("version").notNull(),
     isCurrent: tinyint("is_current").default(1).notNull(),

@@ -89,8 +89,8 @@ describe("feasibility request and frozen invitation", () => {
     expect(first).toEqual(second);
     expect(first.html).toContain("&lt;seguro&gt;");
     expect(first.html).not.toContain("<seguro>");
-    expect(first.html).toContain("Persona natural: 3 documentos");
-    expect(first.html).toContain("Persona jurídica: 4 documentos");
+    expect(first.html).toContain("Persona natural: 4 documentos");
+    expect(first.html).toContain("Persona jurídica: 5 documentos");
     expect(first.text).toContain("/factibilidad/");
     expect(first.from).toContain("@evgreen.lat");
     expect(first.replyTo).toBe("admin@greenhproject.com");

@@ -3,6 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { getDb } from "../../db";
 import { getResendClient } from "../../email/resend-client";
 import { spaceSubmissions } from "../../../drizzle/schema";
+import { FEASIBILITY_REQUIREMENTS_VERSION } from "../../../shared/space-feasibility";
 import {
   spaceFeasibilityRequests as requests,
   type SpaceFeasibilityRequest,
@@ -56,7 +57,8 @@ function payloadContext(submissionId: number, generation: number): string {
 export function invitationSecrets(
   submission: FeasibilitySubmission,
   generation: number,
-  now: Date
+  now: Date,
+  requirementsVersion = FEASIBILITY_REQUIREMENTS_VERSION
 ) {
   const token = newAccessToken();
   const url = portalUrl(token);
@@ -71,7 +73,7 @@ export function invitationSecrets(
     ),
     emailPayloadEncrypted: encryptSecret(
       JSON.stringify(
-        buildInvitationPayload(submission, token, generation, url)
+        buildInvitationPayload(submission, token, generation, url, requirementsVersion)
       ),
       "email-payload",
       payloadContext(submission.id, generation)
@@ -122,6 +124,7 @@ export async function ensureFeasibilityRequest(
     .values({
       submissionId: submission.id,
       ...secrets,
+      requirementsVersion: FEASIBILITY_REQUIREMENTS_VERSION,
       signedAt: new Date(signed),
       nextAttemptAt: now,
     })
@@ -436,7 +439,7 @@ export async function resendInvitationForSubmission(
       token: _token,
       url,
       ...secrets
-    } = invitationSecrets(submission, existing.emailGeneration + 1, now);
+    } = invitationSecrets(submission, existing.emailGeneration + 1, now, existing.requirementsVersion ?? 1);
     await tx
       .update(requests)
       .set({

@@ -143,6 +143,7 @@ export class MemoryFeasibilityDb {
                 table === spaceFeasibilityRequests
                   ? {
                       applicantType: null,
+                      requirementsVersion: 1,
                       status: "PENDIENTE",
                       emailStatus: "PENDIENTE",
                       emailAttempts: 0,

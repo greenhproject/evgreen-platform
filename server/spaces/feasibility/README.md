@@ -1,5 +1,13 @@
 # Factibilidad de espacios — integración
 
+## Autorización ante el operador de red (2026-12-21)
+
+Las solicitudes nuevas guardan `requirementsVersion=2`: cuatro documentos para persona natural y cinco para jurídica, incluido `AUTORIZACION_OPERADOR_RED`. Las anteriores permanecen en v1; no se reabren ni se cambia su correo congelado, sus firmas o sus documentos. Los reenvíos conservan la versión del expediente.
+
+`getAuthorizationDraft({token})` y `downloadAuthorizationTemplate({token,applicantType,fields,confirmed:true})` son mutations POST con el token documental. Se precargan datos mínimos del firmante/espacio, editables, sin asumir que el postulante es propietario; el identificador del predio y NIT se completan sin inventarlos. La fecha actual de Colombia la fija el servidor. El PDF sigue las seis gestiones de la carta aportada, con el ingeniero y logos oficiales, firma en blanco y sin reutilizar la aceptación de la carta de intención. No guarda borrador, firma ni archivo: el cliente debe firmarlo y subirlo con el flujo cifrado existente, sujeto a revisión humana.
+
+Migración aditiva `0073_space_grid_authorization.sql`; ejecutor idempotente `node scripts/migrate-space-grid-authorization.mjs --check|--apply`, sin ejecución en el arranque. Añade el tipo al final del enum conservando ordinales y `requirements_version` con default 1. Validado en MariaDB temporal con filas sintéticas y segunda aplicación sin cambios. Pruebas focales usan DB/storage/email en memoria; la verificación de navegador monta el portal real con tRPC en memoria y retira el arnés antes de guardar.
+
 ## Entradas
 
 `router.ts` exporta `feasibilityRouter` para registrar como `spaceFeasibility`. Todas las operaciones públicas son **mutations POST**, incluido `getPortal({token})`, para que el token no aparezca en URLs tRPC. `getRequest({submissionId})` es query protegida admin/staff y retorna `FeasibilityPortalData | null`, sin enlace ni token. `resendInvitation({submissionId})` es mutation admin/staff y retorna `{success, portal}`; `portal` es string URL. Las descargas son mutations y retornan únicamente `{base64,fileName,mimeType}`. Las respuestas de portal y operaciones documentales son `FeasibilityPortalData` según el contrato compartido.

@@ -10,6 +10,8 @@ import {
 import { MAX_BASE64_LENGTH } from "./validation";
 import * as portal from "./portal";
 import { resendInvitationForSubmission } from "./service";
+import { gridAuthorizationFieldsSchema } from "../../../shared/space-grid-authorization";
+import * as authorization from "./grid-authorization-service";
 
 const token = z.string().regex(/^[a-f0-9]{64}$/);
 const documentId = z.number().int().positive();
@@ -66,6 +68,17 @@ export const feasibilityRouter = router({
   getPortal: safePublicProcedure
     .input(z.object({ token }))
     .mutation(({ input }) => portal.getPortal(input.token)),
+  getAuthorizationDraft: safePublicProcedure
+    .input(z.object({ token }).strict())
+    .mutation(({ input }) => authorization.getAuthorizationDraft(input.token)),
+  downloadAuthorizationTemplate: safePublicProcedure
+    .input(z.object({
+      token,
+      applicantType: z.enum(FEASIBILITY_APPLICANT_TYPES),
+      fields: gridAuthorizationFieldsSchema,
+      confirmed: z.literal(true),
+    }).strict())
+    .mutation(({ input }) => authorization.downloadAuthorizationTemplate(input)),
   setApplicantType: safePublicProcedure
     .input(
       z.object({ token, applicantType: z.enum(FEASIBILITY_APPLICANT_TYPES) })

@@ -47,7 +47,7 @@ export function currentFeasibilityDocuments(
 
 export function feasibilityDocumentProgress(portal: FeasibilityPortalData) {
   const required = portal.applicantType
-    ? requiredFeasibilityDocuments(portal.applicantType)
+    ? requiredFeasibilityDocuments(portal.applicantType, portal.requirementsVersion ?? 1)
     : [];
   const current = currentFeasibilityDocuments(portal.documents);
   const received = required.filter(type => Boolean(current[type])).length;

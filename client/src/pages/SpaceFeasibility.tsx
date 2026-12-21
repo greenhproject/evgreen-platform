@@ -25,6 +25,7 @@ import {
   FEASIBILITY_DOCUMENT_LABELS,
   FEASIBILITY_MAX_FILE_BYTES,
   FEASIBILITY_PRIVACY_TEXT,
+  requiredFeasibilityDocuments,
   type FeasibilityApplicantType,
   type FeasibilityDocumentType,
   type FeasibilityPortalData,
@@ -35,6 +36,8 @@ import {
   formatFeasibilityDate,
   prepareFeasibilityDownload,
 } from "@/components/spaces/SpaceFeasibilityPanel";
+
+import { GridAuthorizationForm } from "@/components/spaces/GridAuthorizationForm";
 
 const primaryAction =
   "h-auto min-h-12 whitespace-normal rounded-xl bg-emerald-600 px-4 py-3 text-white hover:bg-emerald-700 focus-visible:ring-emerald-400/70";
@@ -564,9 +567,7 @@ export default function SpaceFeasibility() {
                                   : "Persona jurídica"}
                               </span>
                               <span className="mt-1 block text-xs text-gray-400">
-                                {type === "NATURAL"
-                                  ? "3 documentos requeridos"
-                                  : "4 documentos requeridos"}
+                                {requiredFeasibilityDocuments(type, portal.requirementsVersion ?? 1).length} documentos requeridos
                               </span>
                             </span>
                             {busy === `applicant-${type}` && (
@@ -677,6 +678,15 @@ export default function SpaceFeasibility() {
                               >
                                 {FEASIBILITY_DOCUMENT_HELP[type]}
                               </p>
+                              {type === "AUTORIZACION_OPERADOR_RED" && portal.applicantType && (
+                                <GridAuthorizationForm
+                                  key={`${token}-${portal.applicantType}`}
+                                  token={token}
+                                  applicantType={portal.applicantType}
+                                  disabled={locked || expired}
+                                  onBusyChange={value => setBusy(value ? "authorization" : null)}
+                                />
+                              )}
                               <div className="mt-3">
                                 <FeasibilityDocumentStatus
                                   status={current?.reviewStatus}

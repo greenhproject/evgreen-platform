@@ -23,10 +23,11 @@ import { validateUpload } from "./validation";
 
 export function missingDocuments(
   type: FeasibilityApplicantType | null,
-  rows: SpaceFeasibilityDocument[]
+  rows: SpaceFeasibilityDocument[],
+  requirementsVersion = 2
 ): FeasibilityDocumentType[] {
   if (!type) return [];
-  return requiredFeasibilityDocuments(type).filter(
+  return requiredFeasibilityDocuments(type, requirementsVersion).filter(
     documentType =>
       !rows.some(
         row =>
@@ -37,16 +38,16 @@ export function missingDocuments(
   );
 }
 export function documentWorkflowStatus(
-  request: Pick<SpaceFeasibilityRequest, "applicantType" | "submittedAt">,
+  request: Pick<SpaceFeasibilityRequest, "applicantType" | "submittedAt"> & { requirementsVersion?: number },
   rows: SpaceFeasibilityDocument[]
 ): FeasibilityPortalData["status"] {
   if (
     !request.applicantType ||
     !request.submittedAt ||
-    missingDocuments(request.applicantType, rows).length > 0
+    missingDocuments(request.applicantType, rows, request.requirementsVersion ?? 1).length > 0
   )
     return "PENDIENTE";
-  return requiredFeasibilityDocuments(request.applicantType).every(type =>
+  return requiredFeasibilityDocuments(request.applicantType, request.requirementsVersion ?? 1).every(type =>
     rows.some(
       row =>
         row.isCurrent === 1 &&
@@ -84,11 +85,12 @@ export function sharedFeasibilityPortalData(
     spaceName: submission.spaceName,
     code: submission.code,
     city: submission.city,
+    requirementsVersion: request.requirementsVersion ?? 1,
     applicantType: request.applicantType,
     status: documentWorkflowStatus(request, rows),
     expiresAt: request.expiresAt.toISOString(),
     documents: rows.filter(row => row.isCurrent === 1).map(publicDocument),
-    missingDocuments: missingDocuments(request.applicantType, rows),
+    missingDocuments: missingDocuments(request.applicantType, rows, request.requirementsVersion ?? 1),
   };
   if (staff) {
     data.emailStatus = request.emailStatus;
@@ -179,7 +181,7 @@ export async function uploadDocument(
   const request = await findRequestByToken(db, input.token);
   if (
     !request.applicantType ||
-    !requiredFeasibilityDocuments(request.applicantType).includes(
+    !requiredFeasibilityDocuments(request.applicantType, request.requirementsVersion ?? 1).includes(
       input.documentType
     )
   )
@@ -199,7 +201,7 @@ export async function uploadDocument(
     if (
       locked.id !== request.id ||
       !locked.applicantType ||
-      !requiredFeasibilityDocuments(locked.applicantType).includes(
+      !requiredFeasibilityDocuments(locked.applicantType, locked.requirementsVersion ?? 1).includes(
         input.documentType
       )
     )
@@ -274,7 +276,7 @@ export async function submitDocuments(
       .where(eq(documents.requestId, request.id));
     if (
       !request.applicantType ||
-      missingDocuments(request.applicantType, rows).length
+      missingDocuments(request.applicantType, rows, request.requirementsVersion ?? 1).length
     )
       throw new TRPCError({
         code: "BAD_REQUEST",

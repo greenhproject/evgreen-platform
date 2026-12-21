@@ -1,0 +1,21 @@
+# Requisitos EVGreen — espacios y documentación
+
+La plataforma existente de gestión de electrolineras conserva su arquitectura, permisos, datos comerciales y diseño. Esta especificación documenta el cambio acotado de autorización ante el operador de red; los requisitos anteriores siguen en el código y en `todo.md`.
+
+## Carta de intención
+
+Conservar sin cambios la carta vigente 2026-12-17.1, la firma explícita, el cargo único de $1.000.000 COP sólo por desistimiento después de firma e inicio documentado de estudios o trámites, y la exclusión por envío o sola firma. No activar cobros automáticos ni cambiar cartas o PDFs históricos.
+
+## Documentación tras la firma
+
+Las nuevas solicitudes documentales incorporan, además de identidad, certificado del predio y recibo de energía, la autorización firmada para trámites ante el operador de red. Son cuatro documentos para persona natural y cinco para jurídica. El correo y el portal muestran la misma lista; descargar el formato no satisface el requisito: se requiere cargar el documento firmado y revisión humana. No se afirma que una validación de archivo compruebe la firma ni que el operador aceptará el formato.
+
+El formato se basa en el DOCX aportado por el usuario: autoriza al ingeniero William Javier Lemus Vargas, C.C. 1.105.425.940, matrícula CN205-133463, de Green House Project S.A.S. (NIT 901.447.678-0), línea EVGreen, con las seis gestiones del ejemplo. No se añaden facultades ajenas. Precargar nombre/documento desde la carta firmada, empresa y ubicación desde el espacio, dejando claro que deben corresponder al propietario o representante legal. Permitir corregir esos datos y completar NIT e identificación real del predio sin inventarlos. Operador de red inicialmente ENEL COLOMBIA S.A. E.S.P., editable para otros operadores. Fecha actual generada por el servidor al descargar, con calendario de Colombia; no se arrastra la fecha del ejemplo ni la fecha de la carta previa.
+
+La autorización es un documento independiente, descargable en PDF para firma y carga posterior. No se traslada una firma anterior, no se firma por el cliente ni se envía ante autoridades. Los campos del formato se procesan sin persistir borradores ni cambiar datos del espacio. Sólo el archivo firmado que el cliente carga se almacena con las protecciones, historial y revisión actuales.
+
+Versionar los requisitos: las solicitudes existentes mantienen versión 1 y sus estados/documentos; las nuevas usan versión 2. Los reintentos y reenvíos de solicitudes antiguas conservan la versión y coherencia del correo. No se reabren expedientes completos ni se envían correos masivos por desplegar el cambio.
+
+## Calidad y alcance
+
+Formulario mobile-first dentro del portal, sin modal adicional, campos cómodos y acciones táctiles visibles. Mantener acceso por token vigente limitado al espacio, errores sanitizados y descargas por POST. Pruebas sin correos reales, firmas, cobros ni fixtures persistidos. Preservar y excluir de la publicación los siete archivos WIP previos de comercios aliados.
