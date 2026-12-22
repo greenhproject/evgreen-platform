@@ -47,7 +47,7 @@ import {
 import { buildProspectoGridUpgradeNote } from "./prospecto-grid-upgrade-note";
 import { getRevenueDistributionForSpaceType } from "../../shared/space-investment-scoring-policy";
 import { buildAllySolarProgram } from "../../shared/ally-solar-program";
-import { safeSpacePersistenceError } from "../../shared/space-save-errors";
+import { safeSpacePersistenceError, spacePersistenceDiagnostic } from "../../shared/space-save-errors";
 import { hasRecordedLetterSignature } from "../../shared/letter-signature-record";
 import { parseUtcTimestamp } from "../../shared/station-timezone";
 import { SPACE_LETTER_VERSION, SPACE_LETTER_WITHDRAWAL_TITLE, SPACE_LETTER_WITHDRAWAL_CLAUSE } from "../../shared/space-letter-content";
@@ -591,6 +591,19 @@ export const spacesRouter = router({
   // PÚBLICO: Crear postulación de espacio
   // ========================================================================
   submit: publicProcedure
+    .use(async ({ next }) => {
+      const result = await next();
+      if (!result.ok && !(result.error.cause instanceof z.ZodError) &&
+          (result.error.code === "INTERNAL_SERVER_ERROR" || /failed query|sqlstate|params:/i.test(result.error.message))) {
+        const reference = randomBytes(6).toString("hex");
+        console.error("[Spaces] Fallo al postular:", { reference, ...spacePersistenceDiagnostic(result.error) });
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: `${safeSpacePersistenceError(result.error, "crear")} Referencia: ${reference}.`,
+        });
+      }
+      return result;
+    })
     .input(z.object({
       ...commercialDistributionInput,
       // Datos del postulante

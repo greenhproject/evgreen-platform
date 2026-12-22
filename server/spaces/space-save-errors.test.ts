@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { humanizeSpaceError, safeSpacePersistenceError } from "../../shared/space-save-errors";
+import { humanizeSpaceError, safeSpacePersistenceError, spacePersistenceDiagnostic } from "../../shared/space-save-errors";
 
 describe("errores de guardado de Espacios", () => {
   it("no confunde una consulta fallida con el separador decimal", () => {
@@ -29,5 +29,25 @@ describe("errores de guardado de Espacios", () => {
     expect(safeSpacePersistenceError(cyclic)).toContain("fallo de guardado");
     expect(safeSpacePersistenceError(null)).toContain("fallo de guardado");
     expect(humanizeSpaceError("", "crear")).toContain("crear");
+  });
+  it("usa la acción crear sin devolver un error SQL al formulario público", () => {
+    const error = { message: "Failed query: insert into space_submissions params: private", cause: { message: "Unknown column 'credential'" } };
+    expect(safeSpacePersistenceError(error, "crear")).toContain("crear el espacio");
+    expect(safeSpacePersistenceError(error, "crear")).not.toMatch(/credential|private|insert into|actualizar/);
+  });
+  it("el diagnóstico retorna sólo códigos permitidos y errno de causas anidadas", () => {
+    const error = { code: "INTERNAL_SERVER_ERROR", message: "private", cause: { code: "ER_BAD_FIELD_ERROR", errno: 1054, message: "secret", sql: "private", params: ["private"] } };
+    expect(spacePersistenceDiagnostic(error)).toEqual({ databaseCode: "ER_BAD_FIELD_ERROR", errno: 1054 });
+    expect(spacePersistenceDiagnostic({ code: "SECRET_ACCESS_TOKEN", errno: "1054", message: "private" })).toEqual({});
+  });
+  it("limita y tolera ciclos al construir diagnóstico", () => {
+    const cyclic: any = { code: "ER_DATA_TOO_LONG", errno: 1406 }; cyclic.cause = cyclic;
+    expect(spacePersistenceDiagnostic(cyclic)).toEqual({ databaseCode: "ER_DATA_TOO_LONG", errno: 1406 });
+    expect(spacePersistenceDiagnostic(null)).toEqual({});
+    expect(spacePersistenceDiagnostic({ errno: Infinity })).toEqual({});
+  });
+  it.each([" PRIVATE_SENTINEL ", "\nPRIVATE_SENTINEL\n", " PRIVATE_SENTINEL"])("no interpreta trim de %j como saneamiento", (message) => {
+    expect(safeSpacePersistenceError(new Error(message), "crear")).not.toContain("PRIVATE_SENTINEL");
+    expect(safeSpacePersistenceError({ message, cause: new Error("OTHER_PRIVATE") }, "crear")).not.toMatch(/PRIVATE/);
   });
 });

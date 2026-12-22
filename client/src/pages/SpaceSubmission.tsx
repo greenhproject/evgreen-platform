@@ -19,6 +19,7 @@ import {
   TrendingUp, Info, ChevronDown,
 } from "lucide-react";
 import { COLOMBIA_DEPARTMENTS, DEPARTMENT_NAMES } from "@/data/colombiaCities";
+import { humanizeSpaceError } from "@shared/space-save-errors";
 
 // ============================================================================
 // TYPES
@@ -368,7 +369,7 @@ export default function SpaceSubmission() {
       setSubmittedCode(result.code);
       toast.success("Postulación enviada exitosamente");
     } catch (err: any) {
-      toast.error(err.message || "Error al enviar la postulación");
+      toast.error(humanizeSpaceError(typeof err?.message === "string" ? err.message : "", "crear"));
     } finally {
       setIsSubmitting(false);
     }

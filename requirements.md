@@ -19,3 +19,9 @@ Versionar los requisitos: las solicitudes existentes mantienen versión 1 y sus 
 ## Calidad y alcance
 
 Formulario mobile-first dentro del portal, sin modal adicional, campos cómodos y acciones táctiles visibles. Mantener acceso por token vigente limitado al espacio, errores sanitizados y descargas por POST. Pruebas sin correos reales, firmas, cobros ni fixtures persistidos. Preservar y excluir de la publicación los siete archivos WIP previos de comercios aliados.
+
+## Postulación pública: fallo de guardado (2026-12-22)
+
+El formulario público debe conservar los datos cuando falla el guardado, liberar su estado de envío y permitir reintentar. Nunca mostrar consultas SQL, parámetros ni detalles internos al postulante, incluso si el backend aún es una versión anterior. Las validaciones accionables de campos y permisos conservan su código y mensaje; los fallos de persistencia reciben un mensaje controlado con referencia para soporte. Registrar sólo referencia, código de base y número de error, sin datos personales ni SQL.
+
+Diagnosticar la causa real del INSERT mediante esquema, logs y reproducción aislada antes de aplicar migraciones o alterar valores. La captura aportada no muestra la causa final: no asumir columnas faltantes, un separador decimal ni una corrección del incidente sólo por sanear el mensaje. Prohibido probar con postulaciones persistidas en la base compartida o dejar fixtures. No cambiar cartas, requisitos documentales, repartos o proyecciones por esta corrección.

@@ -13,3 +13,9 @@ La interfaz sigue el diseño oscuro/verde del portal existente, con formulario i
 ## Desarrollo seguro
 
 La vista previa administrada usa Vite en puerto 3000, sin levantar los trabajos operativos de Express (facturación, reservas, OCPP ni registros de cron). Los endpoints se verifican con callers tRPC y dependencias externas sustituidas por dobles en memoria; el servidor productivo conserva su arranque. No se usa la base compartida para datos sintéticos.
+
+## Error de postulación pública
+
+`spaces.submit` incorpora un middleware limitado al procedimiento para interceptar errores internos/SQL después del handler, sin modificar las validaciones Zod ni los permisos. Reutiliza `shared/space-save-errors.ts` con acción `crear`; el cliente también filtra mensajes para compatibilidad con servidores anteriores. La referencia de soporte se registra con códigos técnicos permitidos, sin consultas, parámetros ni datos del formulario. La transacción existente de postulación/bitácora no cambia.
+
+La comprobación SQL usa el caller real, Drizzle y un MySQL compatible efímero en localhost con sólo estructura de tablas, dobles de notificación/storage y limpieza garantizada. El DSN de esta prueba es distinto, exige host local y nombre de base `space_submit_isolated`; se omite sin esa variable. No se inicia Express ni se escriben fixtures en la base administrada.
