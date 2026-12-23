@@ -364,6 +364,9 @@ export default function InvestorTransactions() {
                       {s.isCollective && (
                         <span className="text-xs text-purple-500 ml-1">({s.investorParticipationPercent.toFixed(1)}%)</span>
                       )}
+                      {s.isHistorical && (
+                        <span className="text-xs text-muted-foreground ml-1">(Histórica)</span>
+                      )}
                     </span>
                   </SelectItem>
                 ))}
@@ -378,7 +381,9 @@ export default function InvestorTransactions() {
                 <div>
                   <div className="text-xs text-muted-foreground">Tipo</div>
                   <div className="font-medium flex items-center gap-1">
-                    {selectedStationInfo.isCollective ? (
+                    {selectedStationInfo.isHistorical ? (
+                      <><Building2 className="w-3 h-3 text-muted-foreground" /> Histórica</>
+                    ) : selectedStationInfo.isCollective ? (
                       <><Users className="w-3 h-3 text-purple-500" /> Colectiva</>
                     ) : (
                       <><Building2 className="w-3 h-3 text-emerald-500" /> Propia</>
@@ -387,7 +392,7 @@ export default function InvestorTransactions() {
                 </div>
                 <div>
                   <div className="text-xs text-muted-foreground">Tu participación</div>
-                  <div className="font-bold text-green-600">{selectedStationInfo.investorParticipationPercent.toFixed(1)}%</div>
+                  <div className="font-bold text-green-600">{selectedStationInfo.isHistorical ? "Propietario anterior" : `${selectedStationInfo.investorParticipationPercent.toFixed(1)}%`}</div>
                 </div>
                 <div>
                   <div className="text-xs text-muted-foreground">Aliado comercial</div>

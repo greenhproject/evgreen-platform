@@ -19,8 +19,11 @@ import { sql } from "drizzle-orm";
 import crypto from "crypto";
 import { canApiKeyAccessOrganizationResource, getApiKeyScopedResource } from "./tenant-api-policy";
 import { isSafeWebhookUrl, WEBHOOK_EVENT_TYPES } from "./webhook-dispatcher";
+import { investorFinancialTransactionSql } from "../stations/ownership-attribution";
 
 const router = Router();
+// Financial history must use canonical transaction IDs, never another table's IDs.
+const financialTransactionColumns = { id: sql`ct.id`, stationId: sql`ct.stationId` };
 
 // ============================================================================
 // API KEY AUTHENTICATION MIDDLEWARE
@@ -442,7 +445,26 @@ router.get("/transactions", async (req: Request, res: Response) => {
       LIMIT ${limitNum} OFFSET ${(pageNum - 1) * limitNum}
     `;
 
-    const txListResult = await database.execute(sql.raw(query));
+    const txListResult = user.role === "investor"
+      ? await database.execute(sql`
+          SELECT ct.id, ct.stationId,
+                 (SELECT e.connectorId FROM evses e WHERE e.id = ct.evseId) AS connectorId,
+                 ct.userId, ct.status,
+                 ct.startTime, ct.endTime, ct.kwhConsumed AS energyDeliveredKwh, ct.totalCost,
+                 ct.appliedPricePerKwh AS pricePerKwh, NULL AS currentPowerKw, NULL AS batteryPercent,
+                 cs.name AS stationName, u.name AS userName
+          FROM transactions ct
+          LEFT JOIN charging_stations cs ON ct.stationId = cs.id
+          LEFT JOIN users u ON ct.userId = u.id
+          WHERE ${investorFinancialTransactionSql(user.id, financialTransactionColumns)}
+          ${user.organizationId ? sql`AND cs.organization_id = ${user.organizationId}` : sql``}
+          ${stationId ? sql`AND ct.stationId = ${parseInt(stationId as string)}` : sql``}
+          ${status ? sql`AND ct.status = ${String(status)}` : sql``}
+          ${from ? sql`AND ct.startTime >= ${String(from)}` : sql``}
+          ${to ? sql`AND ct.startTime <= ${String(to)}` : sql``}
+          ORDER BY ct.startTime DESC LIMIT ${limitNum} OFFSET ${(pageNum - 1) * limitNum}
+        `)
+      : await database.execute(sql.raw(query));
     const txListRows = (txListResult as any)[0] as any[];
 
     const transactions = txListRows.map(t => ({
@@ -663,8 +685,8 @@ router.get("/stats/overview", async (req: Request, res: Response) => {
     const params: any[] = [];
 
     if (user.role === "investor") {
-      stationFilter = "WHERE cs.ownerId = ?";
-      params.push(user.id);
+      // Station counts remain current operational scope, not ownership history.
+      stationFilter = `WHERE cs.ownerId = ${Number(user.id)}`;
     }
     if (user.organizationId) {
       stationFilter = stationFilter
@@ -682,14 +704,15 @@ router.get("/stats/overview", async (req: Request, res: Response) => {
       ? sql` AND cs.organization_id = ${user.organizationId}`
       : sql``;
     const energyResult = await database.execute(sql`
-      SELECT COALESCE(SUM(energyDeliveredKwh), 0) as totalKwh,
+      SELECT COALESCE(SUM(${sql.raw(user.role === "investor" ? "ct.kwhConsumed" : "ct.energyDeliveredKwh")}), 0) as totalKwh,
              COALESCE(SUM(totalCost), 0) as totalRevenue,
              COUNT(*) as totalSessions
-      FROM charging_transactions ct
+      FROM ${sql.raw(user.role === "investor" ? "transactions" : "charging_transactions")} ct
       INNER JOIN charging_stations cs ON ct.stationId = cs.id
       WHERE ct.status = 'COMPLETED'
         AND ct.startTime >= DATE_SUB(NOW(), INTERVAL 30 DAY)
         ${energyOrganizationFilter}
+        ${user.role === "investor" ? sql`AND ${investorFinancialTransactionSql(user.id, financialTransactionColumns)}` : sql``}
     `);
 
     // Estaciones online
@@ -743,7 +766,19 @@ router.get("/stats/energy", async (req: Request, res: Response) => {
       ? `AND EXISTS (SELECT 1 FROM charging_stations cs WHERE cs.id = charging_transactions.stationId AND cs.organization_id = ${Number(user.organizationId)})`
       : "";
 
-    const energyRows = await database.execute(sql.raw(`
+    const energyRows = user.role === "investor" ? await database.execute(sql`
+      SELECT ${sql.raw(groupBy)} AS period,
+             SUM(ct.kwhConsumed) AS energyKwh, SUM(ct.totalCost) AS revenue,
+             COUNT(*) AS sessions, AVG(ct.kwhConsumed) AS avgEnergyPerSession
+      FROM transactions ct
+      INNER JOIN charging_stations cs ON cs.id = ct.stationId
+      WHERE ct.status = 'COMPLETED'
+        AND ct.startTime >= DATE_SUB(NOW(), INTERVAL ${daysNum} DAY)
+        AND ${investorFinancialTransactionSql(user.id, financialTransactionColumns)}
+        ${stationId ? sql`AND ct.stationId = ${parseInt(stationId as string)}` : sql``}
+        ${user.organizationId ? sql`AND cs.organization_id = ${user.organizationId}` : sql``}
+      GROUP BY ${sql.raw(groupBy)} ORDER BY period ASC
+    `) : await database.execute(sql.raw(`
       SELECT ${groupBy} as period,
              SUM(energyDeliveredKwh) as energyKwh,
              SUM(totalCost) as revenue,

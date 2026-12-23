@@ -45,9 +45,9 @@ type RegionProps = {
 const title = "Estación de carga Centro Comercial Avenida de las Américas";
 const description = 'Nombre completo muy largo de estación & ubicación "principal", sin recortar su contenido accesible';
 
-function renderDialog(open = true) {
+function renderDialog(open = true, disableClose = false) {
   const html = renderToStaticMarkup(
-    <StationFormDialogContent open={open} title={title} description={description} actions={
+    <StationFormDialogContent open={open} disableClose={disableClose} title={title} description={description} actions={
       <>
         <Button variant="outline">Cancelar</Button>
         <Button>Guardar estación</Button>
@@ -322,4 +322,10 @@ describe("Stations — regresiones limitadas de integración de fuente", () => {
       expect(tokens).not.toContain("col-span-2");
     }
   });
+});
+
+it("deshabilita declarativamente el cierre durante una operación protegida", () => {
+  const { html } = renderDialog(true, true);
+  const close = openingTag(html, 'aria-label="Cerrar formulario de estación"');
+  expect(close).toMatch(/\bdisabled(?:=|\s|>)/);
 });

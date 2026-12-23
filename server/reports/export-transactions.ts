@@ -10,6 +10,8 @@ interface TransactionData {
   kwhConsumed: string | null;
   totalCost: string | null;
   investorShare: string | null;
+  ownershipTransferred?: boolean;
+  historicalInvestorShare?: number;
   status: string;
 }
 
@@ -50,6 +52,20 @@ const getStatusLabel = (status: string): string => {
   return labels[status] || status;
 };
 
+/** Transferidas: importe registrado. Las demás conservan la fórmula legacy. */
+export function exportInvestorShare(transaction: TransactionData, percentage: number): number {
+  if (transaction.ownershipTransferred === true) return transaction.historicalInvestorShare ?? Number(transaction.investorShare ?? 0);
+  return parseFloat(transaction.totalCost || "0") * (percentage / 100);
+}
+
+export function exportInvestorShareTotal(transactions: TransactionData[], percentage: number): number {
+  // Preserve aggregate rounding/order for stations never transferred.
+  const legacyRevenue = transactions.filter(transaction => transaction.ownershipTransferred !== true)
+    .reduce((sum, transaction) => sum + parseFloat(transaction.totalCost || "0"), 0);
+  return legacyRevenue * (percentage / 100) + transactions.filter(transaction => transaction.ownershipTransferred === true)
+    .reduce((sum, transaction) => sum + exportInvestorShare(transaction, percentage), 0);
+}
+
 export function generateExcelReport(
   transactions: TransactionData[],
   options: ExportOptions
@@ -58,7 +74,8 @@ export function generateExcelReport(
   const completedTransactions = transactions.filter(t => t.status === "COMPLETED");
   const totalRevenue = completedTransactions.reduce((sum, t) => sum + parseFloat(t.totalCost || "0"), 0);
   const totalEnergy = completedTransactions.reduce((sum, t) => sum + parseFloat(t.kwhConsumed || "0"), 0);
-  const investorShare = totalRevenue * (options.investorPercentage / 100);
+  const investorShare = exportInvestorShareTotal(completedTransactions, options.investorPercentage);
+  const historical = transactions.some(transaction => transaction.ownershipTransferred === true);
 
   // Crear workbook
   const wb = XLSX.utils.book_new();
@@ -79,7 +96,7 @@ export function generateExcelReport(
     ["Transacciones completadas:", completedTransactions.length],
     ["Energía total vendida:", `${totalEnergy.toFixed(2)} kWh`],
     ["Ingresos brutos:", formatCurrency(totalRevenue)],
-    [`Participación inversionista (${options.investorPercentage}%):`, formatCurrency(investorShare)],
+    [historical ? "Participación inversionista (importes históricos):" : `Participación inversionista (${options.investorPercentage}%):`, formatCurrency(investorShare)],
     [`Comisión plataforma (${options.platformFeePercentage}%):`, formatCurrency(totalRevenue - investorShare)],
   ];
 
@@ -94,7 +111,7 @@ export function generateExcelReport(
     "Fecha",
     "Energía (kWh)",
     "Monto Bruto (COP)",
-    `Mi Parte ${options.investorPercentage}% (COP)`,
+    historical ? "Mi Parte registrada / vigente (COP)" : `Mi Parte ${options.investorPercentage}% (COP)`,
     "Estado",
   ];
 
@@ -104,7 +121,7 @@ export function generateExcelReport(
     formatDate(t.startTime),
     parseFloat(t.kwhConsumed || "0").toFixed(2),
     formatCurrency(t.totalCost || 0),
-    formatCurrency(parseFloat(t.totalCost || "0") * (options.investorPercentage / 100)),
+    formatCurrency(exportInvestorShare(t, options.investorPercentage)),
     getStatusLabel(t.status),
   ]);
 
@@ -133,7 +150,8 @@ export function generatePDFReport(
   const completedTransactions = transactions.filter(t => t.status === "COMPLETED");
   const totalRevenue = completedTransactions.reduce((sum, t) => sum + parseFloat(t.totalCost || "0"), 0);
   const totalEnergy = completedTransactions.reduce((sum, t) => sum + parseFloat(t.kwhConsumed || "0"), 0);
-  const investorShare = totalRevenue * (options.investorPercentage / 100);
+  const investorShare = exportInvestorShareTotal(completedTransactions, options.investorPercentage);
+  const historical = transactions.some(transaction => transaction.ownershipTransferred === true);
 
   const doc = new jsPDF({
     orientation: "portrait",
@@ -211,7 +229,7 @@ export function generatePDFReport(
   doc.setFontSize(10);
   doc.setFont("helvetica", "normal");
   doc.setTextColor(255, 255, 255);
-  doc.text(`Mi Participación (${options.investorPercentage}%)`, margin + boxWidth + 15, yPos + 8);
+  doc.text(historical ? "Mi Participación registrada" : `Mi Participación (${options.investorPercentage}%)`, margin + boxWidth + 15, yPos + 8);
   doc.setFontSize(14);
   doc.setFont("helvetica", "bold");
   doc.text(formatCurrency(investorShare), margin + boxWidth + 15, yPos + 18);
@@ -257,7 +275,7 @@ export function generatePDFReport(
     formatDate(t.startTime),
     `${parseFloat(t.kwhConsumed || "0").toFixed(2)} kWh`,
     formatCurrency(t.totalCost || 0),
-    formatCurrency(parseFloat(t.totalCost || "0") * (options.investorPercentage / 100)),
+    formatCurrency(exportInvestorShare(t, options.investorPercentage)),
     getStatusLabel(t.status),
   ]);
 

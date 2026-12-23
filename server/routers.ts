@@ -64,6 +64,7 @@ import { buildOcpiRouter } from "./ocpi/ocpi-router";
 import { buildCarbonRouter } from "./carbon/carbon-router";
 import { stageSiemLocationSnapshot } from "./ocpi/ocpi-station-snapshot";
 import { contractsRouter } from "./contracts/contracts-router";
+import { stationOwnershipRouter } from "./stations/ownership-router";
 import { generateReservationReceiptPdf } from "./reservations/reservation-receipt-pdf";
 import { projectOperationalConnectorStates, resolveConnectorOperationalState } from "../shared/connector-operational-state";
 import { isConnectorSelectableForReservationOwner } from "../shared/reservation-connector-availability";
@@ -490,6 +491,7 @@ const usersRouter = router({
 // ============================================================================
 
 const stationsRouter = router({
+  ownership: stationOwnershipRouter,
   // Público: listar estaciones activas para el mapa
   listPublic: publicProcedure
     .input(z.object({

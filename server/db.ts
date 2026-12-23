@@ -157,6 +157,7 @@ import { toUtcIso } from "./utils/dates";
 import { mapInheritedSpacePhotos } from "./spaces/crowdfunding-inheritance";
 import { resolveAvailabilityAttempt, type AvailabilityPushStatus, type AvailabilityWhatsAppStatus } from "./notifications/availability-alert-policy";
 import { summarizeFinancialReconciliations } from "../shared/financial-reconciliation-policy";
+import { ownerIdForTransactionSql, stationHasOwnershipHistorySql, investorFinancialTransactionSql, investorRecordedShareSql } from "./stations/ownership-attribution";
 
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -745,6 +746,38 @@ export async function getInvestorAllStationIds(investorId: number): Promise<numb
   return Array.from(new Set([...ownedIds, ...crowdfundingIds]));
 }
 
+/** Reporting scope only: former owners never receive operational access. */
+async function getInvestorFinancialStationIds(investorId: number): Promise<number[]> {
+  const database = await getDb();
+  if (!database) return [];
+  const result = await database.execute(sql`
+    SELECT id AS stationId FROM charging_stations WHERE ownerId = ${investorId}
+    UNION
+    SELECT cfp.stationId FROM crowdfunding_participations cp
+    JOIN crowdfunding_projects cfp ON cp.projectId = cfp.id
+    WHERE cp.investorId = ${investorId} AND cp.paymentStatus = 'COMPLETED'
+      AND cfp.stationId IS NOT NULL
+    UNION
+    SELECT h.station_id FROM station_ownership_changes h
+    WHERE h.previous_owner_id = ${investorId} OR h.new_owner_id = ${investorId}
+  `);
+  return ((result as any)[0] || []).map((row: any) => Number(row.stationId));
+}
+
+/** Missing history preserves existing callers, including collective flows. */
+export async function getHistoricalOwnerForTransaction(transactionId: number) {
+  const database = await getDb();
+  if (!database) return undefined;
+  const [row] = await database.select({
+    ownerId: ownerIdForTransactionSql(),
+    hasHistory: stationHasOwnershipHistorySql(),
+  }).from(transactions).where(eq(transactions.id, transactionId)).limit(1);
+  return row ? {
+    ownerId: row.ownerId == null ? null : Number(row.ownerId),
+    hasHistory: Boolean(Number(row.hasHistory)),
+  } : undefined;
+}
+
 /**
  * Get ALL stations an investor has access to (owned + crowdfunding participations).
  * Each station includes an `ownershipType` field: 'owned' | 'crowdfunding'
@@ -1187,11 +1220,24 @@ function synchronizeTransactionState<T extends Record<string, any>>(transaction:
   } as T;
 }
 
+/** Shares the same station-row lock as ownership reassignment. */
+async function insertTransactionWithOwnershipLock(
+  database: ReturnType<typeof drizzle>,
+  transaction: InsertTransaction,
+) {
+  return database.transaction(async tx => {
+    // No new station-not-found validation: lock the row when it exists.
+    await tx.select({ id: chargingStations.id }).from(chargingStations)
+      .where(eq(chargingStations.id, transaction.stationId)).for("update");
+    return tx.insert(transactions).values(transaction);
+  });
+}
+
 export async function createTransaction(transaction: InsertTransaction) {
   const db = (await getDb())!;
   if (!db) throw new Error("Database not available");
   const normalizedTransaction: any = synchronizeTransactionState({ ...transaction });
-  const result = await db.insert(transactions).values(normalizedTransaction);
+  const result = await insertTransactionWithOwnershipLock(db, normalizedTransaction);
   return result[0].insertId;
 }
 
@@ -1211,7 +1257,7 @@ export async function createOcpp16TransactionOnce(
   const normalizedTransaction: any = synchronizeTransactionState({ ...transaction });
 
   try {
-    const result = await database.insert(transactions).values(normalizedTransaction);
+    const result = await insertTransactionWithOwnershipLock(database, normalizedTransaction);
     const transactionId = Number(result[0].insertId);
     const created = await getTransactionById(transactionId);
     if (!created) throw new Error(`Created OCPP transaction ${transactionId} could not be read`);
@@ -1245,7 +1291,7 @@ export async function createTransactionOnceByOcppId(
   const normalizedTransaction: any = synchronizeTransactionState({ ...transaction });
 
   try {
-    const result = await database.insert(transactions).values(normalizedTransaction);
+    const result = await insertTransactionWithOwnershipLock(database, normalizedTransaction);
     const transactionId = Number(result[0].insertId);
     const created = await getTransactionById(transactionId);
     if (!created) throw new Error(`Created OCPP transaction ${transactionId} could not be read`);
@@ -1416,12 +1462,7 @@ export async function getTransactionsByInvestor(investorId: number, filters?: { 
   const db = (await getDb())!;
   if (!db) return { data: [], total: 0 };
   
-  // Obtener TODAS las estaciones del inversionista (propias + crowdfunding)
-  const stationIds = await getInvestorAllStationIds(investorId);
-  
-  if (stationIds.length === 0) return { data: [], total: 0 };
-  
-  const conditions: any[] = [inArray(transactions.stationId, stationIds)];
+  const conditions: any[] = [investorFinancialTransactionSql(investorId)];
   if (filters?.startDate) conditions.push(gte(transactions.startTime, typeof filters.startDate === "string" ? filters.startDate : filters.startDate!.toISOString()));
   if (filters?.endDate) conditions.push(lte(transactions.startTime, typeof filters.endDate === "string" ? filters.endDate : filters.endDate!.toISOString()));
   if (filters?.status) conditions.push(eq(transactions.status, filters.status as any));
@@ -1444,16 +1485,18 @@ export async function getAllTransactionsByInvestor(investorId: number, filters?:
   const db = (await getDb())!;
   if (!db) return [];
   
-  // Obtener TODAS las estaciones del inversionista (propias + crowdfunding)
-  const stationIds = await getInvestorAllStationIds(investorId);
-  
-  if (stationIds.length === 0) return [];
-  
-  const conditions: any[] = [inArray(transactions.stationId, stationIds)];
+  const conditions: any[] = [investorFinancialTransactionSql(investorId)];
   if (filters?.startDate) conditions.push(gte(transactions.startTime, typeof filters.startDate === "string" ? filters.startDate : filters.startDate!.toISOString()));
   if (filters?.endDate) conditions.push(lte(transactions.startTime, typeof filters.endDate === "string" ? filters.endDate : filters.endDate!.toISOString()));
-  
-  return db.select().from(transactions).where(and(...conditions)).orderBy(desc(transactions.startTime));
+
+  const rows = await db.select({
+    transaction: transactions,
+    hasHistory: stationHasOwnershipHistorySql(),
+    myShare: investorRecordedShareSql(investorId),
+  }).from(transactions).where(and(...conditions)).orderBy(desc(transactions.startTime));
+  return rows.map(row => Number(row.hasHistory)
+    ? { ...row.transaction, ownershipTransferred: true as const, historicalInvestorShare: Number(row.myShare ?? 0) }
+    : row.transaction);
 }
 
 export async function updateTransaction(id: number, data: Partial<InsertTransaction>) {
@@ -2568,31 +2611,30 @@ export async function getInvestorPendingBalance(investorId: number) {
   const db = (await getDb())!;
   if (!db) return { pendingBalance: 0, totalPaid: 0, lastPayout: null };
   
-  // Obtener estaciones del inversionista
-  const stations = await db.select({ id: chargingStations.id })
-    .from(chargingStations)
-    .where(eq(chargingStations.ownerId, investorId));
-  
-  const stationIds = stations.map(s => s.id);
-  if (stationIds.length === 0) {
-    return { pendingBalance: 0, totalPaid: 0, lastPayout: null };
-  }
-  
   // Obtener configuración de porcentaje
   const settings = await db.select().from(platformSettings).limit(1);
   const investorPercentage = settings[0]?.investorPercentage || 70;
   
   // Obtener todas las transacciones completadas
   // Nota: El campo 'status' en el schema de drizzle mapea a 'transaction_status' en la BD
-  const txs = await db.select()
+  const rows = await db.select({
+    transaction: transactions,
+    hasHistory: stationHasOwnershipHistorySql(),
+    myShare: investorRecordedShareSql(investorId, sql`${transactions.totalCost} * ${investorPercentage / 100}`),
+  })
     .from(transactions)
     .where(and(
-      inArray(transactions.stationId, stationIds),
+      investorFinancialTransactionSql(investorId),
+      // Legacy pending balance never treated crowdfunding as 100% ownership.
+      or(stationHasOwnershipHistorySql(), sql`${ownerIdForTransactionSql()} = ${investorId}`),
       eq(transactions.status, 'COMPLETED')
     ));
-  
+  const txs = rows.map(row => row.transaction);
   const totalRevenue = txs.reduce((sum, tx) => sum + Number(tx.totalCost || 0), 0);
-  const totalInvestorShare = totalRevenue * (investorPercentage / 100);
+  const legacyRevenue = rows.filter(row => !Number(row.hasHistory))
+    .reduce((sum, row) => sum + Number(row.transaction.totalCost || 0), 0);
+  const totalInvestorShare = legacyRevenue * (investorPercentage / 100)
+    + rows.filter(row => Number(row.hasHistory)).reduce((sum, row) => sum + Number(row.myShare || 0), 0);
   
   // Obtener total ya pagado
   const paidPayouts = await db.select()
@@ -2893,38 +2935,29 @@ export async function getActiveConnectionsFromLogs() {
 export async function getInvestorStats(investorId: number, startDate?: Date, endDate?: Date) {
   const db = (await getDb())!;
   if (!db) return null;
-  
-  // Obtener TODAS las estaciones del inversionista (propias + crowdfunding)
+
+  // Operational counts remain current; financial history is scoped per transaction.
   const allStations = await getInvestorAllStations(investorId);
   const stationIds = allStations.map(s => s.id);
-  
-  if (stationIds.length === 0) {
-    return {
-      totalStations: 0,
-      totalEvses: 0,
-      totalTransactions: 0,
-      totalKwh: 0,
-      totalRevenue: 0,
-      investorShare: 0,
-      platformFee: 0,
-    };
-  }
-  
+
   // Obtener EVSEs
-  const stationEvses = await db.select().from(evses).where(inArray(evses.stationId, stationIds));
-  
+  const stationEvses = stationIds.length > 0
+    ? await db.select().from(evses).where(inArray(evses.stationId, stationIds)) : [];
+
   // Obtener transacciones
-  const conditions = [inArray(transactions.stationId, stationIds), eq(transactions.status, "COMPLETED")];
+  const conditions = [investorFinancialTransactionSql(investorId), eq(transactions.status, "COMPLETED")];
   if (startDate) conditions.push(gte(transactions.startTime, typeof startDate === "string" ? startDate : startDate!.toISOString()));
   if (endDate) conditions.push(lte(transactions.startTime, typeof endDate === "string" ? endDate : endDate!.toISOString()));
-  
-  const txs = await db.select().from(transactions).where(and(...conditions));
-  
+
+  const rows = await db.select({ transaction: transactions, myShare: investorRecordedShareSql(investorId) })
+    .from(transactions).where(and(...conditions));
+  const txs = rows.map(row => row.transaction);
+
   const totalKwh = txs.reduce((sum, tx) => sum + parseFloat(tx.kwhConsumed || "0"), 0);
   const totalRevenue = txs.reduce((sum, tx) => sum + parseFloat(tx.totalCost || "0"), 0);
-  const investorShare = txs.reduce((sum, tx) => sum + parseFloat(tx.investorShare || "0"), 0);
+  const investorShare = rows.reduce((sum, row) => sum + Number(row.myShare || 0), 0);
   const platformFee = txs.reduce((sum, tx) => sum + parseFloat(tx.platformFee || "0"), 0);
-  
+
   return {
     totalStations: allStations.length,
     totalEvses: stationEvses.length,
@@ -3819,7 +3852,7 @@ export async function getInvestorAnalytics(
   }
   
   // Obtener TODAS las estaciones del inversionista (propias + crowdfunding)
-  const allInvestorStationIds = await getInvestorAllStationIds(investorId);
+  const allInvestorStationIds = await getInvestorFinancialStationIds(investorId);
   let investorStations;
   if (stationIds && stationIds.length > 0) {
     // Filtrar solo las estaciones solicitadas que pertenezcan al inversionista
@@ -3842,14 +3875,16 @@ export async function getInvestorAnalytics(
   }
   
   // Obtener transacciones
-  const txs = await db.select().from(transactions)
+  const rows = await db.select({ transaction: transactions, myShare: investorRecordedShareSql(investorId) }).from(transactions)
     .where(and(
       inArray(transactions.stationId, ids),
+      investorFinancialTransactionSql(investorId),
       eq(transactions.status, "COMPLETED"),
       gte(transactions.startTime, typeof startDate === "string" ? startDate : startDate!.toISOString())
     ));
+  const txs = rows.map(row => row.transaction);
   
-  const totalRevenue = txs.reduce((sum, tx) => sum + parseFloat(tx.investorShare || "0"), 0);
+  const totalRevenue = rows.reduce((sum, row) => sum + Number(row.myShare || 0), 0);
   const totalKwh = txs.reduce((sum, tx) => sum + parseFloat(tx.kwhConsumed || "0"), 0);
   
   return {
@@ -4594,6 +4629,23 @@ export async function addInvestorEarnings(
 ): Promise<void> {
   const db = (await getDb())!;
   if (!db) throw new Error("Database not available");
+
+  const historical = await getHistoricalOwnerForTransaction(transactionId);
+  if (historical?.hasHistory && historical.ownerId != null && historical.ownerId !== investorId) {
+    // Collective payouts already specify their beneficiary; never redirect them.
+    const [participation] = await db.select({
+      isParticipant: sql<number>`EXISTS (
+        SELECT 1 FROM crowdfunding_participations cp
+        JOIN crowdfunding_projects cfp ON cp.projectId = cfp.id
+        WHERE cp.investorId = ${investorId} AND cp.paymentStatus = 'COMPLETED'
+          AND cfp.stationId = ${sql`${transactions.stationId}`}
+      )`,
+      currentOwnerId: sql<number>`(SELECT cs.ownerId FROM charging_stations cs WHERE cs.id = ${sql`${transactions.stationId}`})`,
+    }).from(transactions).where(eq(transactions.id, transactionId)).limit(1);
+    if (!Number(participation?.isParticipant) || Number(participation?.currentOwnerId) === investorId) {
+      investorId = historical.ownerId;
+    }
+  }
   
   // Obtener o crear wallet del inversor
   let wallet = await db.select().from(wallets).where(eq(wallets.userId, investorId)).limit(1);
@@ -4826,19 +4878,6 @@ export async function getInvestorDashboardMetrics(investorId: number) {
   // Obtener TODAS las estaciones del inversionista (propias + crowdfunding)
   const stationIds = await getInvestorAllStationIds(investorId);
   
-  if (stationIds.length === 0) {
-    return {
-      totalStations: 0,
-      onlineStations: 0,
-      totalTransactions: 0,
-      monthlyTransactions: 0,
-      monthlyKwh: 0,
-      monthlyRevenue: 0,
-      monthlyEarnings: 0,
-      walletBalance: 0,
-    };
-  }
-  
   // Estaciones online
   const onlineStations = await db.select({ count: count() })
     .from(chargingStations)
@@ -4855,7 +4894,7 @@ export async function getInvestorDashboardMetrics(investorId: number) {
     .where(
       and(
         eq(transactions.status, "COMPLETED"),
-        inArray(transactions.stationId, stationIds)
+        investorFinancialTransactionSql(investorId)
       )
     );
   
@@ -4864,13 +4903,13 @@ export async function getInvestorDashboardMetrics(investorId: number) {
     count: count(),
     totalKwh: sum(transactions.kwhConsumed),
     totalRevenue: sum(transactions.totalCost),
-    investorShare: sum(transactions.investorShare),
+    investorShare: sql<number>`SUM(${investorRecordedShareSql(investorId)})`,
   })
     .from(transactions)
     .where(
       and(
         eq(transactions.status, "COMPLETED"),
-        inArray(transactions.stationId, stationIds),
+        investorFinancialTransactionSql(investorId),
         gte(transactions.startTime, startOfMonth.toISOString())
       )
     );
@@ -8833,6 +8872,7 @@ export interface InvestorStationInfo {
   stationId: number;
   stationName: string;
   isCollective: boolean;
+  isHistorical?: boolean; // Previous owner only; never present this as current ownership.
   investorParticipationPercent: number; // 100% for own stations, proportional for collective
   investorSharePercent: number; // e.g. 70% - investor share of net after host
   evgreenSharePercent: number; // e.g. 30% - evgreen share of net after host
@@ -8853,9 +8893,13 @@ export async function getInvestorStationInfoMap(investorId: number): Promise<Map
   
   // 1. Own stations (100% participation)
   const ownedStations = await db.execute(sql`
-    SELECT id, name, investorSharePercent, evgreenSharePercent, hostSharePercent, energyPurchaseCostPerKwh
+    SELECT id, name, ownerId, investorSharePercent, evgreenSharePercent, hostSharePercent, energyPurchaseCostPerKwh
     FROM charging_stations
-    WHERE ownerId = ${investorId} AND isActive = 1
+    WHERE (ownerId = ${investorId} AND isActive = 1) OR EXISTS (
+      SELECT 1 FROM station_ownership_changes h
+      WHERE h.station_id = charging_stations.id
+        AND (h.previous_owner_id = ${investorId} OR h.new_owner_id = ${investorId})
+    )
   `);
   
   for (const s of ((ownedStations as any)[0] || []) as any[]) {
@@ -8863,7 +8907,8 @@ export async function getInvestorStationInfoMap(investorId: number): Promise<Map
       stationId: Number(s.id),
       stationName: s.name || `Estación ${s.id}`,
       isCollective: false,
-      investorParticipationPercent: 100,
+      isHistorical: Number(s.ownerId) !== investorId,
+      investorParticipationPercent: Number(s.ownerId) === investorId ? 100 : 0,
       investorSharePercent: Number(s.investorSharePercent || 70),
       evgreenSharePercent: Number(s.evgreenSharePercent || 30),
       hostSharePercent: Number(s.hostSharePercent || 0),
@@ -8887,8 +8932,8 @@ export async function getInvestorStationInfoMap(investorId: number): Promise<Map
   
   for (const s of ((collectiveStations as any)[0] || []) as any[]) {
     const stationId = Number(s.id);
-    // Don't overwrite if already added as owned station
-    if (!stationMap.has(stationId)) {
+    // Current ownership wins, but a former owner may now only hold crowdfunding.
+    if (!stationMap.has(stationId) || stationMap.get(stationId)?.isHistorical) {
       stationMap.set(stationId, {
         stationId,
         stationName: s.name || `Estación ${stationId}`,
@@ -8924,7 +8969,7 @@ export async function getEnrichedTransactionsByInvestor(
   const targetIds = filters?.stationId ? [filters.stationId].filter(id => stationIds.includes(id)) : stationIds;
   if (targetIds.length === 0) return { data: [], total: 0, stations: Array.from(stationMap.values()) };
   
-  const conditions: any[] = [inArray(transactions.stationId, targetIds)];
+  const conditions: any[] = [inArray(transactions.stationId, targetIds), investorFinancialTransactionSql(investorId)];
   if (filters?.startDate) conditions.push(gte(transactions.startTime, typeof filters.startDate === "string" ? filters.startDate : filters.startDate!.toISOString()));
   if (filters?.endDate) conditions.push(lte(transactions.startTime, typeof filters.endDate === "string" ? filters.endDate : filters.endDate!.toISOString()));
   if (filters?.status) conditions.push(eq(transactions.status, filters.status as any));
@@ -8937,11 +8982,31 @@ export async function getEnrichedTransactionsByInvestor(
   const limit = filters?.limit || 20;
   const offset = filters?.offset || 0;
   
-  const rawData = await db.select().from(transactions).where(whereClause).orderBy(desc(transactions.startTime)).limit(limit).offset(offset);
+  const rawData = await db.select({
+    transaction: transactions,
+    hasHistory: stationHasOwnershipHistorySql(),
+    historicalOwnerId: ownerIdForTransactionSql(),
+    recordedShare: investorRecordedShareSql(investorId),
+    participationPercent: sql<number>`(
+      SELECT cp.participationPercent FROM crowdfunding_participations cp
+      JOIN crowdfunding_projects cfp ON cp.projectId = cfp.id
+      WHERE cp.investorId = ${investorId} AND cp.paymentStatus = 'COMPLETED'
+        AND cfp.stationId = ${sql`${transactions.stationId}`} LIMIT 1
+    )`,
+  }).from(transactions).where(whereClause).orderBy(desc(transactions.startTime)).limit(limit).offset(offset);
   
   // Enrich each transaction with waterfall breakdown
-  const enrichedData = rawData.map(tx => {
-    const stationInfo = stationMap.get(tx.stationId);
+  const enrichedData = rawData.map(row => {
+    const tx = row.transaction;
+    const baseStationInfo = stationMap.get(tx.stationId);
+    // Financial ownership and crowdfunding are period-specific, not current-owner flags.
+    const hasHistory = Boolean(Number(row.hasHistory));
+    const ownsTransaction = row.historicalOwnerId != null && Number(row.historicalOwnerId) === investorId;
+    const stationInfo = baseStationInfo && hasHistory ? {
+      ...baseStationInfo,
+      isCollective: !ownsTransaction,
+      investorParticipationPercent: ownsTransaction ? 100 : Number(row.participationPercent || 0),
+    } : baseStationInfo;
     if (!stationInfo) return { ...tx, waterfall: null, stationInfo: null };
     
     const totalCost = Number(tx.totalCost || 0);
@@ -8975,7 +9040,8 @@ export async function getEnrichedTransactionsByInvestor(
     const evgreenAmount = netAfterHost * (effectiveEvgreenPct / 100);
     
     // For collective stations, investor gets their proportional share of the investor pool
-    const myShare = totalInvestorPool * (stationInfo.investorParticipationPercent / 100);
+    const myShare = hasHistory ? Number(row.recordedShare || 0)
+      : totalInvestorPool * (stationInfo.investorParticipationPercent / 100);
     
     return {
       ...tx,

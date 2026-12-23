@@ -343,9 +343,30 @@ export const chargingStations = mysqlTable("charging_stations", {
 (table) => [
 	index("charging_stations_ocppIdentity_unique").on(table.ocppIdentity),
 	index("idx_station_network_visibility").on(table.networkAccessMode, table.isActive, table.isPublic),
-	index("idx_station_siem_reporting").on(table.siemReportingEnabled, table.isActive, table.isPublic),
-	index("idx_station_organization").on(table.organizationId),
-	]);
+		index("idx_station_siem_reporting").on(table.siemReportingEnabled, table.isActive, table.isPublic),
+		index("idx_station_organization").on(table.organizationId),
+		]);
+
+/** Historial append-only; el corte por ID preserva los ingresos anteriores. */
+export const stationOwnershipChanges = mysqlTable("station_ownership_changes", {
+  id: int().autoincrement().primaryKey(),
+  stationId: int("station_id").notNull(),
+  previousOwnerId: int("previous_owner_id").notNull(),
+  newOwnerId: int("new_owner_id").notNull(),
+  changedBy: int("changed_by").notNull(),
+  previousOwnerName: varchar("previous_owner_name", { length: 255 }),
+  newOwnerName: varchar("new_owner_name", { length: 255 }),
+  changedByName: varchar("changed_by_name", { length: 255 }),
+  reason: varchar({ length: 500 }).notNull(),
+  requestId: varchar("request_id", { length: 36 }).notNull(),
+  effectiveAt: datetime("effective_at", { mode: "string", fsp: 3 }).notNull(),
+  transactionIdCutoff: int("transaction_id_cutoff").notNull(),
+}, (table) => [
+  uniqueIndex("ux_station_ownership_request").on(table.requestId),
+  index("idx_station_ownership_cutoff").on(table.stationId, table.transactionIdCutoff, table.id),
+  index("idx_station_ownership_previous").on(table.previousOwnerId, table.stationId),
+  index("idx_station_ownership_new").on(table.newOwnerId, table.stationId),
+]);
 
 /**
  * Configuración única del programa de impacto y preauditoría de carbono.

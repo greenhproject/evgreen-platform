@@ -12,12 +12,13 @@ export function getStationDialogViewportStyle(viewport: { height: number; offset
 }
 
 /** Limita el formulario al área visible, incluso cuando aparece el teclado virtual. */
-export function StationFormDialogContent({ open, title, description, children, actions }: {
+export function StationFormDialogContent({ open, title, description, children, actions, disableClose = false }: {
   open: boolean;
   title: string;
   description: string;
   children: ReactNode;
   actions: ReactNode;
+  disableClose?: boolean;
 }) {
   const [viewport, setViewport] = useState<{ height: number; offsetTop: number } | null>(null);
   useEffect(() => {
@@ -57,7 +58,7 @@ export function StationFormDialogContent({ open, title, description, children, a
             <DialogDescription className="mt-1 line-clamp-2 break-words text-sm" title={description}>{description}</DialogDescription>
           </div>
           <DialogClose asChild>
-            <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0" aria-label="Cerrar formulario de estación">
+            <Button variant="ghost" size="icon" disabled={disableClose} className="h-11 w-11 shrink-0" aria-label="Cerrar formulario de estación">
               <X className="h-5 w-5" />
             </Button>
           </DialogClose>

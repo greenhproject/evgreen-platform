@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { resolveChargerProfilePrefill, resolveConnectorTypePower } from "@shared/charger-profile-prefill";
 import { StationFormDialogContent } from "@/components/StationFormDialogContent";
+import { StationOwnershipPanel } from "@/components/StationOwnershipPanel";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -151,6 +152,12 @@ export default function AdminStations() {
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showEditDialog, setShowEditDialog] = useState(false);
   const [editingStation, setEditingStation] = useState<any>(null);
+  const [isOwnershipBusy, setIsOwnershipBusy] = useState(false);
+  const ownershipBusyRef = useRef(false);
+  const handleOwnershipBusyChange = useCallback((busy: boolean) => {
+    ownershipBusyRef.current = busy;
+    setIsOwnershipBusy(busy);
+  }, []);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [stationToDelete, setStationToDelete] = useState<any>(null);
   const [showDetailsDialog, setShowDetailsDialog] = useState(false);
@@ -563,6 +570,7 @@ export default function AdminStations() {
   };
 
   const handleUpdateStation = async () => {
+    if (ownershipBusyRef.current || updateStationMutation.isPending) return;
     if (!editingStation || !formData.name || !formData.address || !formData.city) {
       toast.error("Completa los campos obligatorios");
       return;
@@ -808,16 +816,32 @@ export default function AdminStations() {
               onChange={(e) => setFormData({...formData, name: e.target.value})}
             />
           </div>
-          <div className="space-y-2">
-            <Label>Propietario (ID)</Label>
-            <Input 
-              placeholder="ID del inversionista" 
-              type="number"
-              value={formData.ownerId}
-              onChange={(e) => setFormData({...formData, ownerId: e.target.value})}
-              disabled={isEdit}
-            />
-          </div>
+          {isEdit && editingStation ? (
+            <div className="min-w-0 sm:col-span-2">
+              <StationOwnershipPanel
+                key={editingStation.id}
+                stationId={editingStation.id}
+                ownerId={editingStation.ownerId}
+                disabled={updateStationMutation.isPending}
+                onBusyChange={handleOwnershipBusyChange}
+                onReassigned={(ownerId) => {
+                  setEditingStation((previous: any) => previous ? { ...previous, ownerId } : previous);
+                  setFormData((previous) => ({ ...previous, ownerId: ownerId.toString() }));
+                  void refetch();
+                }}
+              />
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <Label>Propietario (ID)</Label>
+              <Input
+                placeholder="ID del inversionista"
+                type="number"
+                value={formData.ownerId}
+                onChange={(e) => setFormData({...formData, ownerId: e.target.value})}
+              />
+            </div>
+          )}
           <div className="sm:col-span-2 space-y-2">
             <Label>Descripción</Label>
             <Textarea 
@@ -1740,6 +1764,7 @@ export default function AdminStations() {
 
         {/* Diálogo de Editar */}
         <Dialog open={showEditDialog} onOpenChange={(open) => {
+          if (!open && (ownershipBusyRef.current || isOwnershipBusy || updateStationMutation.isPending)) return;
           setShowEditDialog(open);
           if (!open) {
             setEditingStation(null);
@@ -1750,8 +1775,10 @@ export default function AdminStations() {
             open={showEditDialog}
             title="Editar estación"
             description={editingStation?.name || "Actualiza la información y los conectores de tu estación."}
+            disableClose={isOwnershipBusy || updateStationMutation.isPending}
             actions={<>
-              <Button variant="outline" onClick={() => {
+              <Button variant="outline" disabled={isOwnershipBusy || updateStationMutation.isPending} onClick={() => {
+                if (ownershipBusyRef.current || updateStationMutation.isPending) return;
                 setShowEditDialog(false);
                 setEditingStation(null);
                 resetForm();
@@ -1760,13 +1787,15 @@ export default function AdminStations() {
               </Button>
               <Button 
                 onClick={handleUpdateStation}
-                disabled={updateStationMutation.isPending}
+                disabled={isOwnershipBusy || updateStationMutation.isPending}
               >
                 {updateStationMutation.isPending ? "Guardando..." : "Guardar cambios"}
               </Button>
             </>}
           >
-            {renderStationForm(true)}
+            <div aria-busy={isOwnershipBusy}>
+              {renderStationForm(true)}
+            </div>
           </StationFormDialogContent>
         </Dialog>
         </div>
