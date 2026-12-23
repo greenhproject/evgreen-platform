@@ -293,7 +293,9 @@ describe("Integración limitada de fuente", () => {
     const update = declaration(stationsFile, "handleUpdateStation");
     expect(update).not.toMatch(/reassign|newOwnerId|expectedOwnerId|ownerId:/);
     expect(update).toContain("ownershipBusyRef.current || updateStationMutation.isPending");
-    expect(update).toContain("siemReportingEnabled: formData.siemReportingEnabled");
+    expect(update).toContain("siemReportingEnabled: Boolean(formData.siemReportingEnabled)");
+    expect(update).toContain("isActive: Boolean(formData.isActive)");
+    expect(update).toContain("isPublic: Boolean(formData.isPublic)");
     expect(update).toContain("hostUserId: formData.hostUserId ? parseInt(formData.hostUserId) : undefined");
   });
 

@@ -490,6 +490,10 @@ const usersRouter = router({
 // STATIONS ROUTER
 // ============================================================================
 
+// Tinyint flags may come from previously cached station forms. Never coerce strings.
+const stationBooleanInput = z.union([z.boolean(), z.literal(0), z.literal(1)])
+  .transform(value => value === true || value === 1);
+
 const stationsRouter = router({
   ownership: stationOwnershipRouter,
   // Público: listar estaciones activas para el mapa
@@ -869,9 +873,9 @@ const stationsRouter = router({
         longitude: z.string().optional(),
         operatingHours: z.any().optional(),
         amenities: z.array(z.string()).optional(),
-		isActive: z.boolean().optional(),
-		isPublic: z.boolean().optional(),
-		siemReportingEnabled: z.boolean().optional(),
+		isActive: stationBooleanInput.optional(),
+		isPublic: stationBooleanInput.optional(),
+		siemReportingEnabled: stationBooleanInput.optional(),
 		imageUrl: z.string().nullable().optional(),
         // Modelo financiero configurable
         evgreenSharePercent: z.string().optional(),

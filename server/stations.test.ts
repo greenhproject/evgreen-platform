@@ -180,6 +180,53 @@ describe("stations router", () => {
     });
   });
 
+  describe("edición: booleanos y clientes heredados", () => {
+    beforeEach(() => {
+      vi.mocked(db.updateChargingStation).mockClear();
+      vi.mocked(db.getChargingStationById).mockClear();
+      vi.mocked(db.getChargingStationById).mockResolvedValue({ id: 88, ownerId: 1, isPublic: 1 } as any);
+      siemSnapshot.stage.mockClear();
+      siemSnapshot.stage.mockResolvedValue({ staged: true, externalRequest: false });
+    });
+
+    it.each([[1, 1, true, true], [0, 0, false, false], [0, 1, false, true], [1, 0, true, false], [true, false, true, false]])("guarda isActive=%s/isPublic=%s como booleanos", async (active, publicFlag, expectedActive, expectedPublic) => {
+      const caller = appRouter.createCaller(createMockContext("admin"));
+      await expect(caller.stations.update({ id: 88, data: { isActive: active, isPublic: publicFlag, name: "Nombre editado", operatingHours: { monday: { open: "00:00", close: "23:59" } }, occupancyRatePerMinute: 0 } } as any)).resolves.toEqual({ success: true });
+      expect(db.updateChargingStation).toHaveBeenCalledWith(88, expect.objectContaining({ isActive: expectedActive, isPublic: expectedPublic, name: "Nombre editado", occupancyRatePerMinute: 0, operatingHours: { monday: { open: "00:00", close: "23:59" } } }));
+      expect(siemSnapshot.stage).toHaveBeenCalledWith(88);
+    });
+
+    it.each(["false", "true", "0", "1", 2, -1, null, {}, []])("rechaza el indicador inválido %j antes de leer o escribir", async value => {
+      const caller = appRouter.createCaller(createMockContext("admin"));
+      for (const field of ["isActive", "isPublic", "siemReportingEnabled"]) {
+        await expect(caller.stations.update({ id: 88, data: { [field]: value } } as any)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      }
+      expect(db.getChargingStationById).not.toHaveBeenCalled();
+      expect(db.updateChargingStation).not.toHaveBeenCalled();
+    });
+
+    it("no añade flags ausentes ni permite a un usuario ajeno editar", async () => {
+      const admin = appRouter.createCaller(createMockContext("admin"));
+      await admin.stations.update({ id: 88, data: { city: "Bogotá" } });
+      expect(db.updateChargingStation).toHaveBeenCalledWith(88, { city: "Bogotá" });
+      vi.mocked(db.updateChargingStation).mockClear();
+      vi.mocked(db.getChargingStationById).mockResolvedValue({ id: 88, ownerId: 99, isPublic: 1 } as any);
+      await expect(appRouter.createCaller(createMockContext("user")).stations.update({ id: 88, data: { isActive: 1 } } as any)).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(db.updateChargingStation).not.toHaveBeenCalled();
+    });
+
+    it("normaliza SIEM numérico sin relajar sus permisos y desactiva SIEM al hacer privada", async () => {
+      const admin = appRouter.createCaller(createMockContext("admin"));
+      await admin.stations.update({ id: 88, data: { isPublic: 1, siemReportingEnabled: 1 } } as any);
+      expect(db.updateChargingStation).toHaveBeenLastCalledWith(88, { isPublic: true, siemReportingEnabled: true });
+      await admin.stations.update({ id: 88, data: { isPublic: 0, siemReportingEnabled: 1 } } as any);
+      expect(db.updateChargingStation).toHaveBeenLastCalledWith(88, { isPublic: false, siemReportingEnabled: false });
+      vi.mocked(db.updateChargingStation).mockClear();
+      await expect(appRouter.createCaller(createMockContext("technician")).stations.update({ id: 88, data: { siemReportingEnabled: 1 } } as any)).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(db.updateChargingStation).not.toHaveBeenCalled();
+    });
+  });
+
   describe("configuración SIEM", () => {
     const station = { id: 88, ownerId: 1, isPublic: 1 };
 
