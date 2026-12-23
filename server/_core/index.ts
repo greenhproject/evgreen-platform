@@ -6,6 +6,7 @@ import path from "path";
 import fs from "fs";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerAuth0Routes } from "./auth0";
+import { registerOperationalOriginRedirect } from "./operational-origin";
 import cookieParser from "cookie-parser";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
@@ -444,6 +445,9 @@ async function startServer() {
   // Activos persistentes públicos: resolver claves opacas mediante URL temporal
   // antes de que las rutas de autenticación o la SPA capturen la solicitud.
   registerStorageProxy(app);
+
+  // GET/HEAD operativos del dominio comercial: comenzar en el backend OCPP real.
+  registerOperationalOriginRedirect(app);
 
   // Auth0 authentication routes
   registerAuth0Routes(app);

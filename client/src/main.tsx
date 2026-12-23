@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 import { getApiUrl } from "@/lib/utils";
 import { isRejectedSessionMessage } from "@shared/auth-session-recovery";
 import superjson from "superjson";
+import { OperationalOriginGate, redirectLegacyOperationalEntry } from "@/components/OperationalOriginGate";
 import App from "./App";
 import {
   clearNativeLoginAttempt,
@@ -144,7 +145,9 @@ function mountReact() {
   createRoot(document.getElementById("root")!).render(
     <trpc.Provider client={trpcClient} queryClient={queryClient}>
       <QueryClientProvider client={queryClient}>
-        <App />
+        <OperationalOriginGate>
+          <App />
+        </OperationalOriginGate>
       </QueryClientProvider>
     </trpc.Provider>
   );
@@ -159,7 +162,8 @@ async function bootstrap() {
   const isNative = isNativePlatform();
 
   if (!isNative) {
-    // WEB: montar React directamente, sin ningún import de Capacitor
+    // WEB: salir del origen legado antes de montar consultas operativas.
+    if (redirectLegacyOperationalEntry()) return;
     mountReact();
     return;
   }
