@@ -9,7 +9,7 @@ import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { isPushSupported } from "@/lib/firebase";
 import { isCapacitorNative } from "@/const";
-import { initNativePush, unregisterNativePush, syncAppBadge } from "@/lib/native-push";
+import { initNativePush, unregisterNativePush, syncAppBadge, fetchUnreadCount } from "@/lib/native-push";
 import {
   requestNotificationPermission,
   onForegroundMessage,
@@ -155,7 +155,7 @@ export function useNotifications() {
         // Mientras la app está en primer plano sí podemos corregirlo de
         // inmediato pidiendo el conteo real en vez de confiar en el que
         // trae el push.
-        syncBadgeFromServerRef.current();
+        syncBadgeFromServerRef.current({ onArrival: true });
       },
       onNotificationTap: (path) => {
         window.dispatchEvent(new CustomEvent("evgreen:native-navigate", { detail: path }));
@@ -198,13 +198,13 @@ export function useNotifications() {
   // secuencia descarta cualquier respuesta que no sea la de la llamada más
   // reciente, sin importar en qué orden respondan.
   const syncBadgeSeq = useRef(0);
-  const syncBadgeFromServer = useCallback(async () => {
+  const syncBadgeFromServer = useCallback(async (options?: { onArrival?: boolean }) => {
     if (!isAuthenticated) return;
     const seq = ++syncBadgeSeq.current;
     try {
-      const { count } = await utils.notifications.unreadCount.fetch();
+      const count = await fetchUnreadCount(utils);
       if (seq !== syncBadgeSeq.current) return; // una llamada más nueva ya está en vuelo o ya resolvió
-      await syncAppBadge(count);
+      await syncAppBadge(count, options);
     } catch (error) {
       console.warn("[Notifications] No se pudo sincronizar el badge:", error);
     }
@@ -275,7 +275,7 @@ export function useNotifications() {
           onToken: registerNativeToken,
           onForegroundNotification: (title, body) => {
             toast.info(title, { description: body, duration: 5000 });
-            syncBadgeFromServerRef.current();
+            syncBadgeFromServerRef.current({ onArrival: true });
           },
           onNotificationTap: (path) => {
             window.dispatchEvent(new CustomEvent("evgreen:native-navigate", { detail: path }));

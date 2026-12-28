@@ -165,8 +165,16 @@ export async function initNativePush(options: InitNativePushOptions): Promise<Na
  * pendientes. Ahora refleja el conteo real que se le pase, para que el
  * número siempre represente lo que de verdad falta por leer.
  */
-export async function syncAppBadge(count: number): Promise<void> {
+export async function syncAppBadge(
+  count: number,
+  { onArrival = false }: { onArrival?: boolean } = {},
+): Promise<void> {
   if (!isCapacitorNative()) return;
+  // Con la app abierta, un aviso que acaba de llegar nunca debe vaciar la
+  // bandeja: en iOS llevar el badge a 0 y limpiar los entregados lo borraría
+  // en el mismo instante. Pasa con avisos que no crean registro interno (el
+  // conteo real sigue en 0). La limpieza queda para abrir la app o leerlos.
+  if (onArrival && count <= 0) return;
   try {
     const { Badge } = await import("@capawesome/capacitor-badge");
     await Badge.set({ count: Math.max(0, count) });
@@ -190,6 +198,19 @@ export async function syncAppBadge(count: number): Promise<void> {
       console.warn("[NativePush] No se pudo limpiar la bandeja de notificaciones del sistema:", error);
     }
   }
+}
+
+/**
+ * Conteo real de no leídas, sin pasar por la caché de 30 s de la app: un 0
+ * guardado antes de que llegara el aviso haría limpiar la bandeja.
+ */
+export async function fetchUnreadCount(utils: {
+  notifications: {
+    unreadCount: { fetch: (input?: undefined, opts?: { staleTime?: number }) => Promise<{ count: number }> };
+  };
+}): Promise<number> {
+  const { count } = await utils.notifications.unreadCount.fetch(undefined, { staleTime: 0 });
+  return count;
 }
 
 /** @deprecated usar syncAppBadge(0) — se mantiene por compatibilidad temporal. */
