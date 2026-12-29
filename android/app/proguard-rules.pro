@@ -12,10 +12,7 @@
 #   public *;
 #}
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Conserva los números de línea para poder leer los cierres inesperados en
+# Play Console (el AAB ya incluye el mapping.txt que los traduce).
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
