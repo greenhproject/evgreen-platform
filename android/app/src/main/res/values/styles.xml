@@ -14,7 +14,7 @@
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
         <!-- Android 14 o anterior: color de la barra de estado. Desde Android 15
-             lo pinta MainActivity. -->
+             lo pinta el encabezado de cada pantalla. -->
         <item name="colorPrimaryDark">@color/evgreen_status_bar</item>
     </style>
 

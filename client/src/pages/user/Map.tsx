@@ -567,8 +567,16 @@ export default function UserMap() {
           />
         </div>
 
+        {/* Franja detrás de la hora y la batería: sobre el mapa no se leían.
+            Mismo degradado del encabezado; mide 0 donde el sistema ya la reserva. */}
+        <div
+          aria-hidden="true"
+          data-testid="map-status-bar"
+          className="absolute inset-x-0 top-0 h-[env(safe-area-inset-top)] bg-gradient-to-r from-emerald-900 via-green-800 to-emerald-900"
+        />
+
         {/* Overlay de búsqueda */}
-        <div className="absolute top-0 left-0 right-0 p-4 safe-area-inset-top">
+        <div className="absolute top-0 left-0 right-0 p-4 pt-[max(1rem,calc(env(safe-area-inset-top)+0.5rem))]">
           <div className="flex gap-2">
             <div className="flex-1 relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />

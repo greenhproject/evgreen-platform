@@ -179,7 +179,7 @@ async function bootstrap() {
         await StatusBar.setStyle({ style: Style.Light });
       } else if (platform === 'android') {
         // Sin @capacitor/status-bar en Android: ver capacitor.config.ts.
-        // Dark = íconos claros: la barra de estado siempre va sobre #052E16.
+        // Dark = íconos claros: detrás de la hora siempre hay un fondo oscuro.
         const { SystemBars, SystemBarsStyle } = await import('@capacitor/core');
         await SystemBars.setStyle({ style: SystemBarsStyle.Dark });
       }
