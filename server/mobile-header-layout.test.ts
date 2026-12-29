@@ -31,6 +31,13 @@ describe("Encabezado verde detrás de la barra de estado", () => {
     expect(read("client/index.html")).toMatch(/<meta[^>]*name="viewport"[^>]*viewport-fit=cover/);
   });
 
+  it("no suma un margen a la barra que Android ya reservó", () => {
+    expect(read("client/src/index.css")).toMatch(
+      /\.android-native \.safe-area-inset-top\s*\{\s*padding-top:\s*env\(safe-area-inset-top\);\s*\}/,
+    );
+    expect(read("client/src/main.tsx")).toContain("document.documentElement.classList.add('android-native')");
+  });
+
   it("pinta la misma franja sobre el mapa", () => {
     const strip = read("client/src/pages/user/Map.tsx").match(/data-testid="map-status-bar"\s*className="([^"]*)"/);
     expect(classes(strip?.[1])).toEqual(

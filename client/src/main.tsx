@@ -178,6 +178,7 @@ async function bootstrap() {
         await StatusBar.setBackgroundColor({ color: '#052E16' });
         await StatusBar.setStyle({ style: Style.Light });
       } else if (platform === 'android') {
+        document.documentElement.classList.add('android-native');
         // Sin @capacitor/status-bar en Android: ver capacitor.config.ts.
         // Dark = íconos claros: detrás de la hora siempre hay un fondo oscuro.
         const { SystemBars, SystemBarsStyle } = await import('@capacitor/core');
