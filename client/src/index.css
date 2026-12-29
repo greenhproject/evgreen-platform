@@ -350,6 +350,11 @@
   .safe-area-inset-bottom {
     padding-bottom: max(1rem, env(safe-area-inset-bottom));
   }
+  /* App de Android: si el sistema ya reservó la barra de estado (Android 14 o
+     anterior), el mínimo de 1rem se sumaría a ella y agrandaría el encabezado. */
+  .android-native .safe-area-inset-top {
+    padding-top: env(safe-area-inset-top);
+  }
 }
 
 /* Reducir animaciones para usuarios que lo prefieren */

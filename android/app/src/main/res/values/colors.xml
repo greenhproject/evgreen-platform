@@ -3,4 +3,6 @@
     <color name="colorPrimary">#4169E1</color>
     <color name="colorPrimaryDark">#00008B</color>
     <color name="colorAccent">#03DAC5</color>
+    <!-- Android 14 o anterior; mismo verde del arranque -->
+    <color name="evgreen_status_bar">#052E16</color>
 </resources>

@@ -34,6 +34,20 @@ const config: CapacitorConfig = {
       presentationOptions: ['alert', 'badge', 'sound'],
     },
   },
+  android: {
+    // Todos los plugins nativos menos @capacitor/status-bar: ese llama a
+    // setStatusBarColor, obsoleta desde Android 15, y Google Play lo reporta.
+    // En Android el estilo de las barras lo maneja SystemBars (@capacitor/core).
+    // Al instalar un plugin nuevo hay que agregarlo aquí; lo vigila
+    // server/push/android-release-config.test.ts.
+    includePlugins: [
+      '@capacitor-firebase/messaging',
+      '@capacitor/local-notifications',
+      '@capawesome/capacitor-badge',
+      '@capacitor/app',
+      '@capacitor/browser',
+    ],
+  },
   ios: {
     path: 'ios',
     handleApplicationNotifications: true,

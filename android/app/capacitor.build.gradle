@@ -14,7 +14,6 @@ dependencies {
     implementation project(':capawesome-capacitor-badge')
     implementation project(':capacitor-app')
     implementation project(':capacitor-browser')
-    implementation project(':capacitor-status-bar')
 
 }
 

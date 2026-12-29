@@ -47,7 +47,10 @@ android {
     }
     buildTypes {
         release {
-            minifyEnabled false
+            // R8: quita código sin uso, optimiza y ofusca. Google Play lo exige
+            // desde el 15-feb-2027 para apps con 10 MB o más de DEX.
+            minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig signingConfigs.release
         }

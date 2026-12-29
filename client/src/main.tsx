@@ -170,18 +170,22 @@ async function bootstrap() {
 
   // NATIVO (iOS/Android): cargar Capacitor dinámicamente
   try {
-    // Configurar StatusBar
-    if (platform === 'ios' || platform === 'android') {
-      try {
+    // Barras del sistema
+    try {
+      if (platform === 'ios') {
         const { StatusBar, Style } = await import('@capacitor/status-bar');
-        if (platform === 'ios') {
-          await StatusBar.setOverlaysWebView({ overlay: false });
-        }
+        await StatusBar.setOverlaysWebView({ overlay: false });
         await StatusBar.setBackgroundColor({ color: '#052E16' });
         await StatusBar.setStyle({ style: Style.Light });
-      } catch (e) {
-        console.warn('[StatusBar] setup error:', e);
+      } else if (platform === 'android') {
+        document.documentElement.classList.add('android-native');
+        // Sin @capacitor/status-bar en Android: ver capacitor.config.ts.
+        // Dark = íconos claros: detrás de la hora siempre hay un fondo oscuro.
+        const { SystemBars, SystemBarsStyle } = await import('@capacitor/core');
+        await SystemBars.setStyle({ style: SystemBarsStyle.Dark });
       }
+    } catch (e) {
+      console.warn('[SystemBars] setup error:', e);
     }
 
     // Registrar listener de deep links (appUrlOpen)
